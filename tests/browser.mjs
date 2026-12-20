@@ -209,7 +209,7 @@ try {
     assert.match(await js('show({digits:"3.14"});q("#status").textContent'),/mismatch/)
     console.log(width,'px · calculator, terminal, bounds, cancel, reset, mismatch passed')
   }
-  await dom('Emulation.setDeviceMetricsOverride',{width:1360,height:940,deviceScaleFactor:1,mobile:false})
+  await dom('Emulation.setDeviceMetricsOverride',{width:1360,height:860,deviceScaleFactor:1,mobile:false})
   await dom('Emulation.setTouchEmulationEnabled',{enabled:false})
   await navigate(url+'?fragment#native-benchmark')
   await finished(50)
@@ -226,6 +226,27 @@ try {
   assert.equal(await js('q("#progress").hidden && !q("#controls").hidden && !q("#reset").hidden'),true)
   await js('q("#reset").click()')
   await finished(50)
+  // Ghostty focuses its keyboard textarea on mouse down. A textarea
+  // positioned at the document origin scrolls the canvas away mid-drag.
+  const [left,y,right,initialScroll]=await js(`(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,
+      value:{writeText:async text=>{window.copied=text}}})
+    count.focus({preventScroll:true})
+    const canvas=q('#tty canvas')
+    canvas.scrollIntoView({block:'start',behavior:'instant'})
+    const rect=canvas.getBoundingClientRect()
+    const cell=Math.ceil(canvas.getContext('2d').measureText('M').width)
+    return [rect.left+3,rect.top+7,rect.left+5.5*cell,scrollY]
+  })()`)
+  assert.ok(initialScroll>0 && y>=0 && y<860)
+  const scrolls=[]
+  for(const [type,x] of [['mousePressed',left],['mouseMoved',right],['mouseReleased',right]]) {
+    await dom('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1})
+    scrolls.push(await js('scrollY'))
+  }
+  const copied=await js('window.copied')
+  assert.deepEqual({scrolls,copied},{scrolls:Array(3).fill(initialScroll),copied:'$ ./pi'})
+  console.log('Terminal drag kept the page at',initialScroll,'and copied',copied)
   await dom('Page.removeScriptToEvaluateOnNewDocument',{identifier})
   await dom('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true})
   await dom('Emulation.setTouchEmulationEnabled',{enabled:true})
