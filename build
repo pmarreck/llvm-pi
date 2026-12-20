@@ -1,42 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 cd "$(dirname "$0")"
-
-OPT="${1:--O2}"
-EXTRA_CFLAGS=""
-[[ "${PHASE_TIMING:-}" == "1" ]] && EXTRA_CFLAGS="-DPHASE_TIMING"
-
-echo "Building with $OPT (LTO across all modules)"
-
-# Compile LLVM IR via clang -flto so it participates in link-time optimization.
-# This enables cross-module inlining of fac_* helpers into our hand-tuned bs(),
-# while preserving our key optimization (single loads of @bs_stack/@top).
-nix develop -c clang -Wno-unused-command-line-argument "$OPT" -flto -c chudnovsky.ll -o chudnovsky.o
-
-if [[ "${PGO:-}" == "1" ]]; then
-	echo "Building with PGO (two-pass)..."
-
-	# Pass 1: instrumented build
-	nix develop -c clang "$OPT" -flto -fprofile-generate $EXTRA_CFLAGS -I"$GMP_INCLUDE" -c main.c -o main.o
-	nix develop -c clang -O3 -flto -fprofile-generate $EXTRA_CFLAGS -I"$GMP_INCLUDE" -c sieve.c -o sieve.o
-	nix develop -c clang "$OPT" -flto -fprofile-generate main.o chudnovsky.o sieve.o -L"$GMP_LIB" -lgmp -o pi
-
-	# Profile run
-	./pi 1000000 > /dev/null
-	nix develop -c llvm-profdata merge -output=default.profdata *.profraw
-	rm -f *.profraw
-
-	# Pass 2: optimized build
-	nix develop -c clang "$OPT" -flto -fprofile-use=default.profdata $EXTRA_CFLAGS -I"$GMP_INCLUDE" -c main.c -o main.o
-	nix develop -c clang -O3 -flto -fprofile-use=default.profdata $EXTRA_CFLAGS -I"$GMP_INCLUDE" -c sieve.c -o sieve.o
-	nix develop -c clang "$OPT" -flto -fprofile-use=default.profdata main.o chudnovsky.o sieve.o -L"$GMP_LIB" -lgmp -o pi
-	rm -f default.profdata
-else
-	# Standard build with LTO
-	nix develop -c clang "$OPT" -flto $EXTRA_CFLAGS -I"$GMP_INCLUDE" -c main.c -o main.o
-	nix develop -c clang -O3 -flto $EXTRA_CFLAGS -I"$GMP_INCLUDE" -c sieve.c -o sieve.o
-	nix develop -c clang "$OPT" -flto main.o chudnovsky.o sieve.o -L"$GMP_LIB" -lgmp -o pi
+variant="pi${1:--O2}"
+[[ ${PGO:-} == 1 ]] && variant+=-pgo
+[[ ${PHASE_TIMING:-} == 1 ]] && variant+=-timing
+case "$(uname -s)" in Linux) os=linux;; Darwin) os=macos;; *) exit 2;; esac
+case "$(uname -m)" in x86_64) arch=amd64;; arm64|aarch64) arch=arm64;; *) exit 2;; esac
+root=".nix-out/$os-$arch/$variant"
+mkdir -p "$(dirname "$root")"
+nix build ".#$variant" --out-link "$root"
+test -x "$root/bin/pi"
+# Preserve an older standalone build when migrating to the Nix link.
+if [[ -e pi && ! -L pi ]]; then
+    backup=$(mktemp -d .nix-out/previous.XXXXXXXX)
+    mv pi "$backup/pi"
+    echo "Previous build saved in $backup/pi"
 fi
-
-echo "Built: ./pi"
+ln -sfn "$root/bin/pi" pi
+echo "Built ./pi ($variant)"

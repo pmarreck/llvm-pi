@@ -856,14 +856,18 @@ long pi_final(long digits, char *buf, long buf_len)
 		} else {
 			/* Single-threaded: use GMP's optimized mpf_get_str directly */
 			mp_exp_t exp;
-			char *str = mpf_get_str(NULL, &exp, 10, digits + 2, pi_f);
+			/* GMP rounds the last converted digit and strips trailing
+			 * zeros. Convert at full precision, including the guard
+			 * bits, before taking the requested decimal prefix. */
+			char *str = mpf_get_str(NULL, &exp, 10, 0, pi_f);
 			buf[0] = str[0];
 			buf[1] = '.';
 			long copy_digits = digits;
 			long str_len = (long)strlen(str);
 			if (copy_digits > str_len - 1) copy_digits = str_len - 1;
 			memcpy(buf + 2, str + 1, copy_digits);
-			buf[copy_digits + 2] = '\0';
+			memset(buf + 2 + copy_digits, '0', digits - copy_digits);
+			buf[digits + 2] = '\0';
 			free(str);
 		}
 	}

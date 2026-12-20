@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -uo pipefail
 
 cd "$(dirname "$0")"
 
@@ -15,7 +15,7 @@ run_test() {
 	expected="${PI_REF:0:$((digits + 2))}"  # "3." = 2 chars
 
 	local actual
-	actual="$(nix develop -c ./pi "$digits" 2>&1)" || {
+	actual="$("$pi" "$digits" 2>&1)" || {
 		echo "FAIL [$label]: pi $digits crashed"
 		FAIL=$((FAIL + 1))
 		return
@@ -58,13 +58,15 @@ fi
 
 # Build first
 echo "=== Building ==="
-nix develop -c bash -c './build' || { echo "Build failed"; exit 1; }
+package=$(nix build --no-link --print-out-paths .#default) || exit 1
+pi="$package/bin/pi"
+export PI_THREADS=1
 echo
 
 echo "=== Running tests ==="
 
 # First: verify output starts with hardcoded known pi (catches pi/2 bugs etc.)
-actual_check="$(nix develop -c ./pi 50 2>&1 | tr -d '\n')"
+actual_check="$("$pi" 50 2>&1 | tr -d '\n')"
 if [[ "$actual_check" != "$KNOWN_PI" ]]; then
 	echo "FAIL [hardcoded-pi]: output does not match known pi digits"
 	echo "  expected: $KNOWN_PI"
@@ -75,6 +77,11 @@ else
 	PASS=$((PASS + 1))
 fi
 
+run_test 11 "carry-from-guard-digit"
+run_test 54 "trailing-zero"
+run_test 78 "carry-across-nines"
+run_test 307 "two-zeroes"
+run_test 360 "preserve-zero"
 run_test 50 "sanity-50"
 run_test 100 "basic-100"
 run_test 1000 "medium-1000"

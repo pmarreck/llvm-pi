@@ -19,3 +19,6 @@ bench/mpfr-pi
 
 # macOS
 .DS_Store
+
+# Platform-specific Nix out-links and previous builds
+/.nix-out/
