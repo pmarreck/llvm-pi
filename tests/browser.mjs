@@ -59,6 +59,48 @@ try {
     assert.equal(await js('q("#digits").textContent===q("#reference").textContent.slice(0,'+(n+2)+')'),true)
     if(n<=100000) assert.equal(await js('q("#digits").textContent.slice(-50)'),expected.slice(0,n+2).slice(-50))
   }
+  // Drive ghostty-web 0.4's 530 ms blink clock by hand. The unmodified
+  // renderer still paints the prompt and cursor on real animation frames.
+  const {identifier}=await dom('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const blinkTimers=new Map()
+    const schedule=window.setInterval, clear=window.clearInterval
+    let nextTimer=0
+    window.setInterval=(fn,ms,...args)=>{
+      if(ms!==530) return schedule(fn,ms,...args)
+      blinkTimers.set(--nextTimer,fn)
+      return nextTimer
+    }
+    window.clearInterval=id=>{if(!blinkTimers.delete(id)) clear(id)}
+    async function cursorFrame(tick) {
+      if(tick) for(const fn of blinkTimers.values()) fn()
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      const canvas=document.querySelector('#tty canvas')
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
+      // Prompt and block share the gold ink. Only the solid block has
+      // a filled 6 by 10 rectangle.
+      const gold=i=>pixels[i]===255 && pixels[i+1]===198 && pixels[i+2]===0
+      for(let y=0;y<=canvas.height-10;y++) {
+        scan: for(let x=0;x<=canvas.width-6;x++) {
+          for(let row=y;row<y+10;row++) for(let col=x;col<x+6;col++)
+            if(!gold(4*(row*canvas.width+col))) continue scan
+          return true
+        }
+      }
+      return false
+    }
+  `})
+  const frame=tick=>js('cursorFrame('+tick+')')
+  const blinking=async()=>{
+    assert.equal(await frame(false),true)
+    assert.equal(await frame(true),false)
+    assert.equal(await frame(true),true)
+    assert.equal(await frame(true),false)
+  }
+  const steady=async()=>{
+    assert.equal(await frame(false),true)
+    assert.equal(await frame(true),true)
+    assert.equal(await js('blinkTimers.size'),0)
+  }
   for (const width of [1360,390,320]) {
     await dom('Emulation.setDeviceMetricsOverride',{width,height:width===1360?940:844,deviceScaleFactor:1,mobile:width<800})
     await dom('Emulation.setTouchEmulationEnabled',{enabled:width<800})
@@ -73,6 +115,28 @@ try {
     assert.equal(await js('JSON.parse(q("#frontmatter").textContent).schema'),1)
     await js('new Promise(requestAnimationFrame)')
     if(shots) fs.writeFileSync(path.join(shots,'page-'+width+'.png'),Buffer.from((await dom('Page.captureScreenshot')).data,'base64'))
+    const transparent='rgba(0, 0, 0, 0)'
+    assert.deepEqual(await js(`[q('#tty'),q('#tty textarea')].map(el=>getComputedStyle(el).caretColor)`),
+      [transparent,transparent])
+    assert.notEqual(await js('getComputedStyle(count).caretColor'),transparent)
+    if(await js('q("#tty").matches(":focus-within")')) await blinking()
+    else await steady()
+    await js('count.focus()')
+    await steady()
+    await js('q("#tty").focus()')
+    assert.notEqual(await js('getComputedStyle(q("#tty")).boxShadow'),'none')
+    await blinking()
+    await js('count.focus();tty.focus()')
+    await blinking()
+    // Keep the keyboard input selected while simulating another window
+    // taking focus. Background tabs can suspend animation frames entirely.
+    await js(`Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>false})
+      window.dispatchEvent(new Event('blur'))`)
+    await steady()
+    await js("delete document.hasFocus;window.dispatchEvent(new Event('focus'))")
+    await blinking()
+    await js('count.focus()')
+    await steady()
     await js('q("[data-n=\'100000\']").click()')
     await finished(100000)
     assert.equal(await js('q("#digits").textContent'),expected)
@@ -145,6 +209,15 @@ try {
     assert.match(await js('show({digits:"3.14"});q("#status").textContent'),/mismatch/)
     console.log(width,'px · calculator, terminal, bounds, cancel, reset, mismatch passed')
   }
+  await dom('Emulation.setDeviceMetricsOverride',{width:1360,height:940,deviceScaleFactor:1,mobile:false})
+  await dom('Emulation.setTouchEmulationEnabled',{enabled:false})
+  await navigate(url+'?fragment#native-benchmark')
+  await finished(50)
+  assert.equal(await js('q("#tty").matches(":focus-within")'),false)
+  await steady()
+  await dom('Page.removeScriptToEvaluateOnNewDocument',{identifier})
+  await dom('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true})
+  await dom('Emulation.setTouchEmulationEnabled',{enabled:true})
   await dom('Page.addScriptToEvaluateOnNewDocument',{source:'window.WebAssembly=undefined'})
   await navigate(url+'?fallback')
   assert.equal(await js('!q("#example").hidden && q("#controls").hidden && q("#example").textContent.includes("3.14159265358")'),true)

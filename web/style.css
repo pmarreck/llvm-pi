@@ -41,6 +41,7 @@ form .row{margin:6px 0 12px}
 #progress{display:block;width:100%;height:9px;margin-top:6px;accent-color:var(--mint);color-scheme:dark}
 #console{margin-top:20px;padding-top:16px;border-top:1px solid #506c7e}
 #tty{margin:12px 0 6px;overflow:hidden;min-height:98px}
+#tty,#tty [contenteditable],#tty textarea{caret-color:transparent}
 #tty:focus-within{box-shadow:0 2px var(--mint)}
 .hint,#work,.plot p{font-size:14px}
 .hint{margin-bottom:0}

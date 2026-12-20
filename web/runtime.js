@@ -47,6 +47,16 @@ async function terminal(host,prompt,submit) {
   term.focus=()=>{}
   try { term.open(host) } finally { term.focus=focus }
   host.querySelector("textarea").setAttribute("aria-label","Decimal places, then Enter")
+  // Ghostty accepts keys on either the editable host or its textarea.
+  // A background window can keep its active element after losing focus.
+  const syncCursor=()=>{
+    term.options.cursorBlink=document.hasFocus() && host.contains(document.activeElement)
+  }
+  host.addEventListener('focusin',syncCursor)
+  host.addEventListener('focusout',syncCursor)
+  window.addEventListener('focus',syncCursor)
+  window.addEventListener('blur',syncCursor)
+  syncCursor()
   let line='',last=''
   function render(message) {
     last=message
