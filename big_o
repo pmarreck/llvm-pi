@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -uo pipefail
+cd "$(dirname "$0")" || exit 1
+if [[ $# == 0 ]]; then
+  tools=$(nix build --no-link --print-out-paths .#testTools) || exit 1
+  exec "$tools/bin/node" tests/merges.mjs "$tools/kernel"
+fi
+exec node tests/merges.mjs "$1"

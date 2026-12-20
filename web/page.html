@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>llvm-pi · Compute and check the digits of π</title>
+<meta name="description" content="@@DESCRIPTION@@">
+<script type="application/json" id="frontmatter">@@META@@</script>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="llvm-pi · Compute and check the digits of π">
+<meta property="og:url" content="@@URL@@/README.html">
+<meta property="og:description" content="@@DESCRIPTION@@">
+<meta property="og:image" content="@@URL@@/card.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="@@ALT@@">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="llvm-pi · Compute and check the digits of π">
+<meta name="twitter:description" content="@@DESCRIPTION@@">
+<meta name="twitter:image" content="@@URL@@/card.png">
+<meta name="twitter:image:alt" content="@@ALT@@">
+<style>@@CSS@@</style>
+</head>
+<body>
+<header><a class="brand" href="#top"><b>π</b> llvm-pi</a>
+<nav><a href="#native-benchmark">Benchmark</a><a href="https://github.com/pmarreck/llvm-pi">GitHub ↗</a></nav></header>
+<main id="top">
+<h1>Compute <i>π</i>.</h1>
+<div class="intro">@@LEAD@@</div>
+<div id="demo">
+<section class="panel">
+<div class="row"><strong class="tag">01 / Local calculator</strong><button id="reset" hidden>Reset ↺</button></div>
+<pre id="example">@@CONSOLE@@</pre>
+<div id="controls" hidden>
+<form><label for="count">Decimal places</label>
+<div class="row"><input type="number" id="count" min="1" max="100000" required value="50" inputmode="numeric">
+<button id="run">Compute ↵</button><button id="stop" type="button" hidden>Cancel</button></div></form>
+<div class="presets"><button data-n="50">50</button><button data-n="1000">1,000</button><button data-n="10000">10,000</button><button data-n="100000">100,000</button></div>
+<div id="console" hidden>
+<div class="row"><span class="tag">Ghostty</span><span class="tag">Wasm + BigInt</span></div>
+<div id="tty"></div>
+<p class="hint">At <code>places &gt;</code> type 1 to 100,000 and press Enter. The prompt accepts a digit count only.</p>
+</div>
+</div>
+<div id="status" role="status">Static CLI example. Enable JavaScript and WebAssembly to compute here.</div>
+</section>
+<section class="plot">
+<div class="row"><strong class="tag">02 / Digit path</strong><span class="tag" id="range">First 50 places</span></div>
+<div id="drawing">@@PLOT@@</div>
+<p>Follow consecutive decimals around the circle. Each line joins one digit to the next, starting at the red dot. <b id="route">1 → 4 → 1 → 5</b>.</p>
+</section>
+</div>
+<section id="result" hidden>
+<div class="row"><h2 id="result-title">Digits</h2><button id="copy">Copy digits</button></div>
+<pre id="digits" tabindex="0"></pre>
+<p id="work"></p>
+</section>
+<div class="reading">
+<section>@@LOCAL@@</section>
+<section>@@BENCH@@</section>
+<section>@@METHOD@@</section>
+<details><summary>Browser arithmetic and licenses</summary>
+<p>A disposable worker runs the LLVM split in WebAssembly. JavaScript BigInt handles the large products, square root and division. The browser skips the native GMP factor cancellation. The worker receives only the count and compiled code. The page compares the returned digits with a bundled reference. Nothing is saved or sent.</p>
+<p>llvm-pi is MIT licensed. The terminal uses ghostty-web 0.4.0 with the Ghostty VT parser.</p>
+<pre>@@LICENSE@@</pre></details>
+</div></main>
+<footer>llvm-pi <a href="#top">Back to top ↑</a></footer>
+<script type="application/octet-stream" id="kernel">@@WASM@@</script>
+<script type="text/plain" id="reference">@@REFERENCE@@</script>
+<script type="text/plain" id="worker">@@WORKER@@</script>
+<script>@@GHOSTTY@@</script>
+<script>@@PLOTTER@@
+@@RUNTIME@@
+@@APP@@</script>
+</body></html>

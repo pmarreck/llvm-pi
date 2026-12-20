@@ -1,121 +1,47 @@
 # llvm-pi
 
-**The fastest known single-threaded GMP-based Chudnovsky pi calculator.**
+Print millions of digits of π from the command line with LLVM, GMP and the Chudnovsky series. On an Apple M4 running macOS, the single-threaded, profile-guided build averaged [7.96 s of user CPU time for 10 million digits](#native-benchmark). Here are the first 50 decimal places.
 
-Beats [gmp-chudnovsky.c](https://gmplib.org/pi-with-gmp) — the gold standard reference implementation by Hanhong Xue that has reigned unchallenged for years — by orchestrating hand-written LLVM IR with surgically optimized C routines.
-
-## Benchmark Results
-
-**10 million digits** on Apple M4 (macOS, single-threaded, user CPU time, PGO build):
-
-| Implementation | Avg (5 runs) | vs llvm-pi |
-|----------------|-------------|------------|
-| **llvm-pi** | **7.96s** | --- |
-| gmp-chudnovsky (C, -O3) | 8.09s | 1.5% slower |
-
-```
-=== llvm-pi PGO (5 runs, user CPU time) ===
-user 7.96  user 7.98  user 7.96  user 7.96  user 7.96
-
-=== gmp-chudnovsky -O3 (5 runs, user CPU time) ===
-user 8.09  user 8.08  user 8.10  user 8.09  user 8.08
+```console
+$ ./pi 50
+3.14159265358979323846264338327950288419716939937510
 ```
 
-Even without PGO (`./build`), llvm-pi averages **7.98s** — still **1.3% faster**.
+## Run locally
 
-**1 million digits:**
+Install [Nix](https://nixos.org/download/) with flakes enabled, then run these commands from the checkout.
 
-| Implementation | Time |
-|----------------|------|
-| **llvm-pi** | **0.45s** |
-| gmp-chudnovsky | 0.46s |
-
-### The Journey
-
-Starting from a naive LLVM IR implementation that was **23% slower** than gmp-chudnovsky.c, systematic optimization brought it to parity and then *past* the reference:
-
-| Milestone | 10M time | vs gmp-chud |
-|-----------|----------|-------------|
-| Initial implementation | 10.08s | 23% slower |
-| Binary splitting rewrite | 8.52s | 3.9% slower |
-| Newton's method sqrt | 8.33s | 1.6% slower |
-| Precision fix (the big one) | 8.18s | **1.2% faster** |
-| BS optimizations + LTO | 7.98s | **1.3% faster** |
-| With PGO | 7.96s | **1.5% faster** |
-
-The single biggest win: discovering that `digits * 4` bits of precision wastes 20% of every float operation. The correct value is `digits * log2(10) ≈ digits * 3.322`. This one fix shaved **240ms** off the 10M-digit runtime.
-
-## How It Works
-
-The Chudnovsky formula converges at ~14.18 digits per term — the fastest known series for pi:
-
-```
-         Q * (C/D) * sqrt(C)
-pi = -------------------------
-            T + A*Q
-```
-
-where C=640320, D=12, A=13591409, and Q, T are computed via binary splitting over ~705K terms at 10M digits.
-
-### Optimizations That Beat the Reference
-
-1. **Exact precision matching** — `digits * log2(10)` bits, not the naive `digits * 4`. Avoids 20% wasted work in division, sqrt, and multiply phases.
-2. **Prime sieve GCD removal** — At each binary splitting merge, common prime factors between Q_right and G_left are removed via factorized-number intersection *before* the expensive big-integer multiplications.
-3. **Dead P accumulator elimination** — The reference maintains `P = P_left * P_right` through every merge. We proved P is never read after the final merge and eliminated the multiply entirely.
-4. **Cache-friendly AoS memory layout** — Per-level data (Q, T, G, factorized forms) packed in contiguous structs. The reference scatters them across 5 separate heap allocations.
-5. **Integer-space constant folding** — `T += A*Q` (addmul_ui) and `Q *= C/D` (mul_ui) done as integer operations before float conversion, eliminating a float multiply.
-6. **Aggressive inlining** — All internal functions `static`, hot splitting function marked `__attribute__((flatten))` to inline all callees (fac_set_bp, fac_mul_bp, fac_remove_gcd, etc.)
-7. **Link-time optimization** — Cross-module inlining and optimization across C translation units.
-8. **Optional PGO** — Profile-guided optimization tunes branch prediction and code layout for the actual hot paths.
-
-Both implementations share the same foundational techniques (asymmetric 0.5224 split ratio, Newton's method precision-doubling sqrt, pre-allocated recursion stacks, GCD threshold at depth 4).
-
-## Architecture
-
-```
-main.c (CLI)
-  -> chudnovsky.ll (LLVM IR entry point)
-    -> sieve.c (all heavy computation)
-       - Prime sieve + factorized number GCD
-       - Binary splitting with pre-allocated stacks
-       - Newton's method square root
-       - Final pi computation + formatting
-```
-
-The LLVM IR serves as the public interface (`compute_pi`), delegating to optimized C routines for the number crunching.
-
-## Building
-
-Requires [Nix](https://nixos.org/) with flakes enabled:
-
-```bash
-# Build
+```sh
 ./build
-
-# Build with Profile-Guided Optimization (slower build, ~2% faster runtime)
-PGO=1 ./build
-
-# Run (compute N digits of pi)
-./pi 1000000
-
-# Run tests (6 tests: 50 to 100K digits verified against reference)
+./pi 50
+./pi 1000000 > million.txt
 ./test
-
-# Benchmark against gmp-chudnovsky and mpfr-pi
-./bm
 ```
 
-## Files
+The count excludes the leading `3.` and defaults to 100. The CLI truncates the decimal expansion. Use `PGO=1 ./build` to train on one million digits. The default is one thread. For large runs, try `PI_THREADS=4 ./pi 10000000 > ten-million.txt`.
 
-| File | Description |
-|------|-------------|
-| `chudnovsky.ll` | LLVM IR entry point — declares and wraps `compute_pi_c` |
-| `sieve.c` | All heavy computation: sieve, binary splitting, Newton sqrt, final pi |
-| `main.c` | CLI: parses digit count, allocates buffer, calls `compute_pi`, prints result |
-| `build` | Build script (llc + clang + LTO, optional PGO) |
-| `test` | Test suite (6 tests: 50 to 100K digits) |
-| `bm` | Benchmark script comparing llvm-pi, gmp-chudnovsky, mpfr-pi |
+## Native benchmark
+
+The [original measurements](https://github.com/pmarreck/llvm-pi/blob/0863d98dd059a2c0aae97058d2c743e42060c464/README.md#benchmark-results) compare two GMP implementations on the same Apple M4 running macOS. Each computed 10 million decimal places on one thread. Times are user CPU seconds, with five runs per build.
+
+| Build | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 | Mean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| llvm-pi (PGO) | 7.96 | 7.98 | 7.96 | 7.96 | 7.96 | **7.96** |
+| [gmp-chudnovsky](https://github.com/pmarreck/llvm-pi/blob/0863d98dd059a2c0aae97058d2c743e42060c464/bench/gmp-chudnovsky.c) (C, `-O3`) | 8.09 | 8.08 | 8.10 | 8.09 | 8.08 | **8.09** |
+
+These historical results predate the parallel implementation. They apply only to these builds and this workload. Browser performance is separate.
+
+## How it works
+
+Each Chudnovsky term adds about 14 decimal places. [Handwritten LLVM IR](https://github.com/pmarreck/llvm-pi/blob/yolo/chudnovsky.ll) splits the series into smaller ranges and combines their integer products. [C helpers](https://github.com/pmarreck/llvm-pi/blob/yolo/sieve.c) cancel common factors, compute the square root with Newton iteration and format the digits. The native tests compare prefixes through 100,000 places against the [reference digits](https://github.com/pmarreck/llvm-pi/blob/yolo/pi_reference.txt).
+
+## Browser demo
+
+Run `nix build .#site` and open `result/README.html` offline. The browser runs the same LLVM binary split in WebAssembly with JavaScript BigInt arithmetic. The reference is used only to check the result.
+
 
 ## License
 
-MIT
+MIT. The [reference implementation](bench/gmp-chudnovsky.c) retains its original notice.
+
+[![Mechatron Prime CI](https://img.shields.io/endpoint?url=https%3A%2F%2Fthelio-nixos.tail66c90.ts.net%2Fbadges%2Fllvm-pi.json&style=for-the-badge)](https://thelio-nixos.tail66c90.ts.net/mechatron-prime/)

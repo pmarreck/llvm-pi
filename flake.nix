@@ -10,6 +10,30 @@
       supportedSystems = [ "aarch64-darwin" "x86_64-darwin" "aarch64-linux" "x86_64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
     in {
+      checks = forAllSystems (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          products = self.packages.${system};
+        in {
+          native = products.default;
+          inherit (products) site;
+        } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          complete = pkgs.runCommand "llvm-pi-tests" {
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./README.md ./pi_reference.txt ./tests ./big_o ./web
+                ./docs/README.html ./docs/icon.png ./docs/card.png
+              ];
+            };
+            FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+          } ''
+            export HOME="$TMPDIR"
+            cd "$src"
+            bash tests/complete.sh ${products.testTools}
+            touch "$out"
+          '';
+        });
       packages = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
@@ -21,6 +45,9 @@
           };
         in {
           default = native {};
+          kernel = import ./web/kernel.nix { inherit pkgs; };
+          site = import ./web/site.nix { inherit pkgs; inherit (self.packages.${system}) kernel; };
+          testTools = import ./tests/tools.nix { inherit pkgs; products = self.packages.${system}; };
         } // builtins.listToAttrs (map (args: {
           name = "pi${args.opt}" + pkgs.lib.optionalString args.pgo "-pgo"
             + pkgs.lib.optionalString args.timing "-timing";

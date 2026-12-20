@@ -1,0 +1,70 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#102f43;--paper:#faf9f3;--red:#bf4122;--mint:#a0f6d3;--line:#b3c7c5;--mono:"Berkeley Mono",ui-monospace,monospace}
+body{background:var(--paper);color:var(--ink);margin:auto;padding:0 5vw;max-width:1300px;font:17px/1.55 system-ui,sans-serif}
+a{color:inherit;text-underline-offset:4px}
+a:hover{color:var(--red)}
+header,footer,.row,nav,.brand,.presets{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer{padding:20px 0;border-bottom:1px solid var(--line);font:14px var(--mono)}
+footer{border-top:1px solid var(--line);border-bottom:0}
+header a{text-decoration:none}
+nav{gap:25px}
+.brand{font-size:20px;font-weight:700;letter-spacing:-1px}
+.brand b{font:italic bold 30px/36px Georgia,serif;color:white;background:var(--red);border-radius:50%;text-align:center;width:36px}
+h1,h2{letter-spacing:-.06em;line-height:1.05}
+h1{font-size:clamp(40px,6vw,81px);margin:30px 0 12px}
+h1 i{color:var(--red);font-family:Georgia,serif;font-size:1.16em}
+h2{font-size:30px;margin:15px 0}
+p{margin:10px 0}
+.intro{max-width:920px;margin-bottom:26px;font-size:clamp(16px,1.5vw,19px)}
+#demo{display:grid;grid-template-columns:1.08fr 1fr;overflow:hidden;border-radius:16px}
+.panel,.plot,#result{min-width:0;padding:clamp(20px,2.5vw,32px)}
+.panel{background:#193549;color:#fff;display:flex;flex-direction:column;gap:16px}
+.tag,button,input,code,pre,#status,#work{font-family:var(--mono)}
+.tag{font-size:12px;letter-spacing:.07em;text-transform:uppercase}
+.panel .tag,.hint{color:#c1d9e8}
+button,input{border:1px solid #7893a3;border-radius:6px;min-height:40px;padding:7px 12px;font-size:15px;background:transparent;color:inherit}
+button,summary{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#ffffff18;border-color:currentColor}
+button[aria-pressed=true]{color:var(--mint)}
+:focus-visible{outline:3px solid #e78319;outline-offset:3px}
+input{width:100%;min-width:0;background:#122a3c;font-size:19px}
+form .row{margin:6px 0 12px}
+#run,#stop{background:var(--mint);color:var(--ink);font-weight:bold;border-color:transparent;white-space:nowrap}
+#run:hover,#stop:hover{background:white}
+#reset{border:0;text-decoration:underline;text-underline-offset:3px;min-height:24px;padding:0}
+.presets{justify-content:start;gap:7px;flex-wrap:wrap}
+.presets button{padding:5px 10px;font-size:13px;min-height:34px}
+#console{margin-top:20px;padding-top:16px;border-top:1px solid #506c7e}
+#tty{margin:12px 0 6px;overflow:hidden;min-height:98px}
+#tty:focus-within{box-shadow:0 2px var(--mint)}
+.hint,#work,.plot p{font-size:14px}
+.hint{margin-bottom:0}
+#status{margin-top:auto;color:var(--mint);font-size:14px}
+#status[data-error=true]{color:#ffd49f}
+.plot{background-color:#dfede7;background-image:radial-gradient(#afcec5 0.8px,transparent 1px);background-size:16px 16px;display:flex;flex-direction:column;justify-content:space-between}
+#drawing svg{display:block;max-width:100%;width:334px;margin:auto}
+.plot p{max-width:410px;margin:0 auto;background:#dfede7e6}
+.plot b{white-space:nowrap;color:#a53316}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65}
+#result{border:1px solid var(--line);border-radius:14px;margin:20px 0}
+#result h2{margin:0;font-size:24px}
+#digits{max-height:11em;overflow:auto;letter-spacing:.04em;word-break:break-all}
+.reading{max-width:860px;margin:48px auto}
+.reading section{margin:40px 0}
+.reading pre{background:#eaf0eb;border-radius:8px;padding:16px}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:9px 5px;text-align:left}
+summary{font-weight:600}
+@media(max-width:800px){
+ #demo{grid-template-columns:1fr}
+ header{font-size:13px;padding:15px 0}nav{gap:14px}
+ h1{margin-top:20px}.intro{margin-bottom:18px}
+ #drawing svg{width:270px}
+ table{font-size:clamp(10px,2.9vw,15px);table-layout:fixed}
+ th,td{padding:8px 1px;overflow-wrap:anywhere}
+ th:first-child{width:28%}
+ .presets button{padding:5px 7px}
+ .row{gap:7px}
+ #result h2{font-size:19px}
+}

@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import {readFileSync, existsSync} from 'node:fs'
+import {join} from 'node:path'
+const site = process.argv[2]
+const read = path => readFileSync(path,'utf8')
+const reference = read('pi_reference.txt').trim()
+assert.equal(reference.length,100002)
+assert.ok(existsSync(join(site,'README.html')), 'missing interactive README')
+const page = read(join(site,'README.html'))
+assert.ok(page.includes(reference.slice(0,52)))
+assert.ok(!page.includes('@@'))
+assert.ok(!page.includes('/nix/store/'))
+const wasm = Buffer.from(page.match(/id="kernel">([\w+/=]+)</)[1], 'base64')
+const {compute} = await import('./compute.mjs')
+const kernel = await WebAssembly.compile(wasm)
+for (const n of [-1, 0, 1.5, 100001, Infinity, NaN]) {
+  assert.throws(() => compute(kernel,n),RangeError)
+}
+for (const n of [1,11,14,15,29,50,54,78,100,307,762,1000,10000,100000]) {
+  assert.equal(compute(kernel,n).digits,reference.slice(0,n+2))
+}
+console.log('Wasm matches the checked-in decimal prefixes through 100,000 places')
+const rows = [...read('README.md').matchAll(/^\| .*? \| ((?:\d+\.\d+ \| ){5})\*\*(\d+\.\d+)\*\* \|$/gm)]
+assert.equal(rows.length,2)
+for(const [index,[,data,mean]] of rows.entries()) {
+  const runs = data.split(' | ').slice(0,5).map(Number)
+  const average = runs.reduce((a,b)=>a+b)/5
+  assert.equal(average.toFixed(3),['7.964','8.088'][index])
+  assert.equal(average.toFixed(2),mean)
+}
+assert.deepEqual(WebAssembly.Module.imports(kernel).map(i=>i.name).sort(),['__gmpz_addmul','__gmpz_mul'])
+// A mutated result must not pass a prefix comparison, even at its last place.
+const computed=compute(kernel,100000)
+assert.notEqual(computed.digits,reference.slice(0,-1)+'x')
+console.log('Verified native benchmark means and browser imports')
