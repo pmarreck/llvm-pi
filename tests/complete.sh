@@ -85,9 +85,11 @@ run_test 100000 "stress-100k"
 echo
 echo "=== Results: $PASS passed, $FAIL failed ==="
 (( FAIL == 0 )) || exit 1
+"$pi" 1000000 | cmp - <(cat "$tools/reference"; echo) || exit 1
+echo "PASS [million]: native CLI matches MPFR through 1,000,000 places"
 for file in README.html icon.png card.png; do
   cmp "$tools/site/$file" "docs/$file" || { echo "Stale Pages file: $file" >&2; exit 1; }
 done
-node web/check.mjs "$tools/site" || exit 1
+node web/check.mjs "$tools/site" "$tools/reference" || exit 1
 bash big_o "$tools/kernel" || exit 1
 node tests/browser.mjs "$tools/site" || exit 1

@@ -46,7 +46,17 @@
         in {
           default = native {};
           kernel = import ./web/kernel.nix { inherit pkgs; };
-          site = import ./web/site.nix { inherit pkgs; inherit (self.packages.${system}) kernel; };
+          # Print extra places so MPFR's final rounding stays beyond the prefix.
+          reference = pkgs.runCommandCC "pi-million" {
+            buildInputs = [ pkgs.mpfr pkgs.gmp ];
+          } ''
+            "$CC" -O2 ${./bench/mpfr-pi.c} -lmpfr -lgmp -o oracle
+            ./oracle 1000032 1 > rounded
+            head -c 1000002 rounded > "$out"
+            test "$(wc -c < "$out")" -eq 1000002
+            head -c 100002 "$out" | cmp - ${./pi_reference.txt}
+          '';
+          site = import ./web/site.nix { inherit pkgs; inherit (self.packages.${system}) kernel reference; };
           testTools = import ./tests/tools.nix { inherit pkgs; products = self.packages.${system}; };
         } // builtins.listToAttrs (map (args: {
           name = "pi${args.opt}" + pkgs.lib.optionalString args.pgo "-pgo"

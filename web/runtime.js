@@ -1,5 +1,5 @@
 // One worker per request. Termination also releases its memory on reset.
-function task(source, done, fail) {
+function task(source, done, fail, progress) {
   let active
   const cancel = () => { active?.terminate(); active = null }
   function start(input) {
@@ -9,6 +9,10 @@ function task(source, done, fail) {
       const worker = active = new Worker(url)
       worker.onmessage = event => {
         if (active !== worker) return
+        if (event.data.progress) {
+          progress(event.data.progress)
+          return
+        }
         cancel()
         done(event.data)
       }
@@ -67,7 +71,7 @@ async function terminal(host,prompt,submit) {
       if (c==='\r'||c==='\n') { submit(line); return }
       if(c==='\x7f'||c==='\b') {
         if (line) { line=line.slice(0,-1); term.write('\b \b') }
-      } else if (c>=' ' && c<='~' && line.length<7) {
+      } else if (c>=' ' && c<='~' && line.length<8) {
         line+=c
         term.write(c)
       }

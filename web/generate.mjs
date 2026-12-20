@@ -18,16 +18,20 @@ const inline = name => read('web/'+name+'.mjs').replace('export function','funct
 const plot = draw(reference.slice(2,52))
 const parts = {
   URL:'https://pmarreck.github.io/llvm-pi',
-  DESCRIPTION:'Compute up to 100,000 decimal places of π locally, check every digit and explore the LLVM binary split.',
+  DESCRIPTION:'Compute up to 1,000,000 decimal places of π locally, check every digit and explore the LLVM binary split.',
   ALT:'llvm-pi and a circular path connecting the first 50 decimal places of pi',
-  META:JSON.stringify({schema:1,kind:'guide',title:'llvm-pi',language:'en',sources:['README.md','chudnovsky.ll','pi_reference.txt']}).replaceAll('<','\\u003c'),
+  META:JSON.stringify({schema:1,kind:'guide',title:'llvm-pi',language:'en',sources:['README.md','chudnovsky.ll','bench/mpfr-pi.c','pi_reference.txt']}).replaceAll('<','\\u003c'),
   LEAD:html(opening), CONSOLE:escape(example), BENCH:section('Native benchmark'),
   LOCAL:section('Run locally'), METHOD:section('How it works'),
   PLOT:plot, CSS:read('web/style.css'), PLOTTER:inline('plot'),
   WASM:fs.readFileSync(wasm).toString('base64'), REFERENCE:reference,
   GHOSTTY:read(ghostty+'/dist/ghostty-web.umd.cjs'),
   LICENSE:escape(read(ghostty+'/LICENSE')),
-  WORKER:inline('compute')+'\nonmessage=({data})=>postMessage(compute(data.module,data.n))',
+  WORKER:inline('compute')+`
+onmessage=({data})=>{
+  const report = progress => postMessage({progress})
+  postMessage(compute(data.module,data.n,data.n>=100000 ? report : undefined))
+}`,
   RUNTIME:read('web/runtime.js'), APP:read('web/app.js')
 }
 const used = new Set()

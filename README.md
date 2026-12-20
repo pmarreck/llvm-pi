@@ -7,7 +7,7 @@ $ ./pi 50
 3.14159265358979323846264338327950288419716939937510
 ```
 
-[Compute and verify up to 100,000 decimal places in your browser](https://pmarreck.github.io/llvm-pi/README.html)
+[Compute and verify up to 1,000,000 decimal places in your browser](https://pmarreck.github.io/llvm-pi/README.html)
 
 ## Run locally
 
@@ -39,7 +39,9 @@ Each Chudnovsky term adds about 14 decimal places. [Handwritten LLVM IR](https:/
 
 ## Browser demo
 
-Run `nix build .#site` and open `result/README.html` offline. The browser runs the same LLVM binary split in WebAssembly with JavaScript BigInt arithmetic. The reference is used only to check the result.
+Choose **1,000,000** to watch the series and square root converge. You can cancel or reset at any time. The browser runs the LLVM binary split in WebAssembly and uses JavaScript BigInt for large integers. It checks every digit against a reference generated independently with MPFR.
+
+For offline use, run `nix build .#site` and open `result/README.html`.
 
 ## License
 

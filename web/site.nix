@@ -1,4 +1,4 @@
-{ pkgs, kernel }:
+{ pkgs, kernel, reference }:
 let
   ghostty = pkgs.fetchurl {
     url = "https://registry.npmjs.org/ghostty-web/-/ghostty-web-0.4.0.tgz";
@@ -11,7 +11,7 @@ in pkgs.runCommand "llvm-pi-pages" {
   export HOME="$TMPDIR"
   tar xzf ${ghostty}
   ln -s ${../README.md} README.md
-  ln -s ${../pi_reference.txt} pi_reference.txt
+  ln -s ${reference} pi_reference.txt
   ln -s ${./.} web
   mkdir "$out"
   node web/generate.mjs ${kernel} package "$out"

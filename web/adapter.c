@@ -5,7 +5,7 @@ typedef struct { int capacity, size; limb *data; } integer;
 typedef struct { limb size, capacity; limb *factors, *powers; } factors;
 typedef struct { integer q, t, g; factors fp, fg; } level;
 
-static level stack[24]; // fewer than 7200 leaves, split at 0.5224
+static level stack[24]; // 70,514 leaves at most, split at 0.5224 (depth < 24)
 static limb words[24][3][2], scratch;
 level *bs_stack = stack;
 limb top;
@@ -13,7 +13,7 @@ extern void binary_split(limb terms);
 
 // @big_o {"function":"adapter::split","id":"split","n":"terms","work":"merge calls","model":"O(n)"}
 integer *split(unsigned terms) {
-    if (!terms || terms > 7200) return 0;
+    if (!terms || terms > 70514) return 0;
     for (unsigned i = 0; i < 24; ++i) {
         stack[i].q.data = words[i][0];
         stack[i].t.data = words[i][1];

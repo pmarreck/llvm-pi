@@ -57,7 +57,7 @@ try {
     })`)
     assert.match(state,/verified/)
     assert.equal(await js('q("#digits").textContent===q("#reference").textContent.slice(0,'+(n+2)+')'),true)
-    assert.equal(await js('q("#digits").textContent.slice(-50)'),expected.slice(0,n+2).slice(-50))
+    if(n<=100000) assert.equal(await js('q("#digits").textContent.slice(-50)'),expected.slice(0,n+2).slice(-50))
   }
   for (const width of [1360,390,320]) {
     await dom('Emulation.setDeviceMetricsOverride',{width,height:width===1360?940:844,deviceScaleFactor:1,mobile:width<800})
@@ -77,13 +77,63 @@ try {
     await finished(100000)
     assert.equal(await js('q("#digits").textContent'),expected)
     assert.equal(await js('q("#range").textContent'),'Places 99,951 – 100,000')
-    await js('q("#reset").click()')
+    assert.equal(await js('count.max'),'1000000')
+    assert.equal(await js('count.value="1000001"; count.validity.rangeOverflow'),true)
+    const million = 'q("[data-n=\'1000000\']")'
+    assert.equal(await js(million+'.textContent'),'1,000,000')
+    assert.equal(await js(`(()=>{
+      ${million}.click()
+      const started=!q('#progress').hidden && !q('#stop').hidden
+      q('#stop').click()
+      return started && q('#progress').hidden && q('#result').hidden
+    })()`),true)
+    await js(`
+      window.phases=[]
+      new MutationObserver(()=>{
+        const bar=q('#progress')
+        if(!bar.hidden) phases.push([bar.dataset.stage,bar.position])
+      }).observe(q('#progress'),{attributes:true})
+      ${million}.click()
+    `)
+    await finished(1000000)
+    assert.equal(await js('phases.some(([s,p])=>s==="split" && p>0 && p<1)'),true)
+    assert.equal(await js('phases.some(([s,p])=>s==="root" && p>0 && p<1)'),true)
+    assert.equal(await js('q("#progress").hidden && q("#stop").hidden'),true)
+    assert.equal(await js('q("#digits").textContent.length'),1000002)
+    assert.equal(await js('q("#digits").childElementCount'),200)
+    assert.equal(await js(`(async()=>{
+      const box=q('#digits')
+      box.scrollTop=box.scrollHeight
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      box.scrollTop=box.scrollHeight
+      return box.lastElementChild.textContent.endsWith(reference.slice(-50))
+        && box.lastElementChild.getBoundingClientRect().top<box.getBoundingClientRect().bottom
+    })()`),true)
+    // Exercise the actual copy handler without touching the system clipboard.
+    assert.equal(await js(`(async()=>{
+      let copied
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:s=>{copied=s}}})
+      await q('#copy').onclick({currentTarget:q('#copy')})
+      delete navigator.clipboard
+      return copied===reference
+    })()`),true)
+    assert.equal(await js('q("#range").textContent'),'Places 999,951 – 1,000,000')
+    assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true)
+    assert.match(await js('show({digits:q("#digits").textContent.slice(0,-1)+"x"});q("#status").textContent'),/mismatch/)
+    await js(million+'.click();q("#reset").click()')
     await finished(50)
+    assert.equal(await js('q("#progress").hidden'),true)
+    assert.equal(await js('q("#digits").childElementCount'),0)
     await js('q("#tty textarea").focus()')
-    for (const key of ['7','8','Enter']) {
-      await dom('Input.dispatchKeyEvent',{type:'keyDown',key,text:key==='Enter'?'\r':key,code:key==='Enter'?'Enter':'Digit'+key})
-      await dom('Input.dispatchKeyEvent',{type:'keyUp',key})
+    const typeCount=async value=>{
+      for (const key of [...value,'Enter']) {
+        await dom('Input.dispatchKeyEvent',{type:'keyDown',key,text:key==='Enter'?'\r':key,code:key==='Enter'?'Enter':'Digit'+key})
+        await dom('Input.dispatchKeyEvent',{type:'keyUp',key})
+      }
     }
+    await typeCount('10000001')
+    assert.match(await js('q("#status").textContent'),/Enter a whole number/)
+    await typeCount('78')
     await finished(78)
     assert.equal(await js('count.value="0";q("form").requestSubmit();count.validity.rangeUnderflow'),true)
     assert.match(await js('run("100000");q("#stop").click();q("#status").textContent'),/canceled/)

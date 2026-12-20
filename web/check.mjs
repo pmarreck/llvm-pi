@@ -7,19 +7,42 @@ const reference = read('pi_reference.txt').trim()
 assert.equal(reference.length,100002)
 assert.ok(existsSync(join(site,'README.html')), 'missing interactive README')
 const page = read(join(site,'README.html'))
+assert.match(page.match(/<div class="presets">.*<\/div>/)[0],/data-n="1000000">1,000,000</)
+const million = page.match(/id="reference">([0-9.]+)</)[1]
+assert.equal(million.length,1000002)
+assert.ok(million.startsWith(reference))
+assert.ok(million===read(process.argv[3]),'embedded digits differ from MPFR')
 assert.ok(page.includes(reference.slice(0,52)))
 assert.ok(!page.includes('@@'))
 assert.ok(!page.includes('/nix/store/'))
 const wasm = Buffer.from(page.match(/id="kernel">([\w+/=]+)</)[1], 'base64')
 const {compute} = await import('./compute.mjs')
 const kernel = await WebAssembly.compile(wasm)
-for (const n of [-1, 0, 1.5, 100001, Infinity, NaN]) {
+for (const n of [-1, 0, 1.5, 1000001, Infinity, NaN]) {
   assert.throws(() => compute(kernel,n),RangeError)
 }
 for (const n of [1,11,14,15,29,50,54,78,100,307,762,1000,10000,100000]) {
   assert.equal(compute(kernel,n).digits,reference.slice(0,n+2))
 }
-console.log('Wasm matches the checked-in decimal prefixes through 100,000 places')
+for (const n of [100001, 500000, 999999, 1000000]) {
+  const updates=[]
+  const {digits,merges,terms}=compute(kernel,n,event=>updates.push(event))
+  assert.equal(digits.length,n+2)
+  assert.ok(digits===million.slice(0,n+2),'wrong decimal prefix at '+n)
+  assert.equal(merges,terms-1)
+  assert.deepEqual([...new Set(updates.map(u=>u.stage))],['split','root','divide','format'])
+  for(const [stage,maximum] of [['split',merges],['root',null]]) {
+    const steps=updates.filter(u=>u.stage===stage)
+    assert.ok(steps.length>1 && steps.length<=101)
+    assert.equal(steps.at(-1).current,maximum??steps.at(-1).total)
+    assert.ok(steps[0].current<steps[0].total)
+    steps.forEach(({current,total},i)=>{
+      assert.equal(total,steps.at(-1).total)
+      assert.ok(i===0 || current>steps[i-1].current)
+    })
+  }
+}
+console.log('Wasm matches the reference through 1,000,000 places with bounded progress updates')
 const rows = [...read('README.md').matchAll(/^\| .*? \| ((?:\d+\.\d+ \| ){5})\*\*(\d+\.\d+)\*\* \|$/gm)]
 assert.equal(rows.length,2)
 for(const [index,[,data,mean]] of rows.entries()) {
