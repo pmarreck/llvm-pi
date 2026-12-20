@@ -46,6 +46,13 @@ function fallback() {
   q('#example').hidden=false
   status('Live calculation unavailable. Showing the native CLI example.',true)
 }
+function failed() {
+  // A worker belongs to just one request. A failure here doesn't mean
+  // the browser can't run WebAssembly or accept a smaller calculation.
+  busy(false)
+  status('Calculation failed for '+label(request)+' places. Try a smaller count.',true)
+  tty?.render('Calculation failed')
+}
 function cancel() {
   job.cancel()
   busy(false)
@@ -112,7 +119,7 @@ function show({digits,terms,merges}) {
 async function init() {
   const bytes=Uint8Array.from(atob(q('#kernel').textContent),c=>c.charCodeAt(0))
   kernel=await WebAssembly.compile(bytes)
-  job=task(q('#worker').textContent,show,fallback,progress)
+  job=task(q('#worker').textContent,show,failed,progress)
   q("#controls").hidden=false
   try {
     tty=await terminal(q('#tty'),'places > ',run)

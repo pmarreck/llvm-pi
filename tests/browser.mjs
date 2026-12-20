@@ -215,6 +215,17 @@ try {
   await finished(50)
   assert.equal(await js('q("#tty").matches(":focus-within")'),false)
   await steady()
+  // A worker failure must release the busy state and leave the page usable.
+  await js(`window.nativeWorker=Worker
+    window.Worker=class extends nativeWorker {
+      postMessage(){this.dispatchEvent(new ErrorEvent('error'))}
+    }
+    run("1000000")
+    window.Worker=nativeWorker`)
+  assert.match(await js('q("#status").textContent'),/failed.*1,000,000/)
+  assert.equal(await js('q("#progress").hidden && !q("#controls").hidden && !q("#reset").hidden'),true)
+  await js('q("#reset").click()')
+  await finished(50)
   await dom('Page.removeScriptToEvaluateOnNewDocument',{identifier})
   await dom('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true})
   await dom('Emulation.setTouchEmulationEnabled',{enabled:true})

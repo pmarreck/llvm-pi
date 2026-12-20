@@ -42,7 +42,21 @@ for (const n of [100001, 500000, 999999, 1000000]) {
     })
   }
 }
-console.log('Wasm matches the reference through 1,000,000 places with bounded progress updates')
+// Exercise the Firefox-sized BigInt path even when the test engine can
+// allocate arbitrarily larger values. Check every digit against MPFR.
+for (const n of [100001,1000000]) {
+  let checked=0
+  const updates=[]
+  const result=compute(kernel,n,event=>updates.push(event),bits=>{
+    checked=bits
+    return bits<=2**20
+  })
+  assert.ok(checked>2**20,'missing BigInt capacity check')
+  assert.ok(result.digits===million.slice(0,n+2),'chunked result differs from MPFR at '+n)
+  assert.deepEqual([...new Set(updates.map(u=>u.stage))],['split','root','divide','format'])
+  assert.equal(result.merges,result.terms-1)
+}
+console.log('Wasm matches MPFR through 1,000,000 places with both large and limited BigInts')
 const rows = [...read('README.md').matchAll(/^\| .*? \| ((?:\d+\.\d+ \| ){5})\*\*(\d+\.\d+)\*\* \|$/gm)]
 assert.equal(rows.length,2)
 for(const [index,[,data,mean]] of rows.entries()) {
