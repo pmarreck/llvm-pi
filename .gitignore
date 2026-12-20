@@ -22,3 +22,6 @@ bench/mpfr-pi
 
 # Platform-specific Nix out-links and previous builds
 /.nix-out/
+
+# Local Elm compiler state
+elm-stuff/

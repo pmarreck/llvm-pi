@@ -16,7 +16,7 @@
           products = self.packages.${system};
         in {
           native = products.default;
-          inherit (products) site;
+          inherit (products) site frontend elmChecks;
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           complete = pkgs.runCommand "llvm-pi-tests" {
             src = pkgs.lib.fileset.toSource {
@@ -45,6 +45,9 @@
           };
         in {
           default = native {};
+          frontend = import ./elm { inherit pkgs; };
+          elmChecks = import ./elm/checks.nix { inherit pkgs; };
+          elmFormat = pkgs.elmPackages.elm-format;
           kernel = import ./web/kernel.nix { inherit pkgs; };
           # Print extra places so MPFR's final rounding stays beyond the prefix.
           reference = pkgs.runCommandCC "pi-million" {

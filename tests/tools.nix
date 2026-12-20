@@ -1,6 +1,7 @@
 { pkgs, products }:
 pkgs.runCommand "llvm-pi-test-tools" {} ''
   mkdir -p "$out/bin"
+  ln -s ${products.elmChecks} "$out/elm-checks"
   ln -s ${products.default}/bin/pi "$out/bin/pi"
   ln -s ${products.kernel} "$out/kernel"
   ln -s ${products.reference} "$out/reference"

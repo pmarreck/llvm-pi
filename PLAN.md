@@ -1,0 +1,7 @@
+# PLAN
+
+## Browser calculator
+
+- [ ] Move the interactive README to Elm with typed worker messages and verifiable offline builds. Preserve the root redirect, fragment links, static guide and browser arithmetic. (impact: 5, exposure: 10, upfront: 6, carrying: 3, id: 01a294d9b221711383049c9699c93c16)
+- [ ] Use a local copy of the MIT Elm editor draft. Verify the painted insertion point, edited submission, keyboard focus and scrolled selection. (impact: 5, exposure: 5, upfront: 4, carrying: 2, id: 01a294e31df77573998dd49e5565f9b0)
+- Adopt the shared Ghostty adapter and Elm editor once xattr_stream publishes the tested revision, hashes, license and API. (impact: 5, exposure: 5, upfront: 2, carrying: 1, id: 01a294f4f1df7542b185e66b90c556ee)
