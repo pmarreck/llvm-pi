@@ -7,6 +7,8 @@ $ ./pi 50
 3.14159265358979323846264338327950288419716939937510
 ```
 
+[Compute and verify up to 100,000 decimal places in your browser](https://pmarreck.github.io/llvm-pi/README.html)
+
 ## Run locally
 
 Install [Nix](https://nixos.org/download/) with flakes enabled, then run these commands from the checkout.
@@ -38,7 +40,6 @@ Each Chudnovsky term adds about 14 decimal places. [Handwritten LLVM IR](https:/
 ## Browser demo
 
 Run `nix build .#site` and open `result/README.html` offline. The browser runs the same LLVM binary split in WebAssembly with JavaScript BigInt arithmetic. The reference is used only to check the result.
-
 
 ## License
 
