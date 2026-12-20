@@ -28,53 +28,36 @@
 <main id="top">
 <h1>Compute <i>π</i>.</h1>
 <div class="intro">@@LEAD@@</div>
+<div id="mount">
 <div id="demo">
 <section class="panel">
-<div class="row"><strong class="tag">01 / Local calculator</strong><button id="reset" hidden>Reset ↺</button></div>
+<strong class="tag">01 / Native example</strong>
 <pre id="example">@@CONSOLE@@</pre>
-<div id="controls" hidden>
-<form><label for="count">Decimal places</label>
-<div class="row"><input type="number" id="count" min="1" max="1000000" required value="50" inputmode="numeric">
-<button id="run">Compute ↵</button><button id="stop" type="button" hidden>Cancel</button></div></form>
-<div class="presets"><button data-n="50">50</button><button data-n="1000">1,000</button><button data-n="10000">10,000</button><button data-n="100000">100,000</button><button data-n="1000000">1,000,000</button></div>
-<div id="activity" hidden>
-<div class="row"><span id="stage"></span><span id="detail"></span></div>
-<progress id="progress" aria-labelledby="stage" aria-describedby="detail" hidden></progress>
-</div>
-<div id="console" hidden>
-<div class="row"><span class="tag">Ghostty</span><span class="tag">Wasm + BigInt</span></div>
-<div id="tty"></div>
-<p class="hint">At <code>places &gt;</code> type 1 to 1,000,000 and press Enter. The prompt accepts a digit count only.</p>
-</div>
-</div>
-<div id="status" role="status">Static CLI example. Enable JavaScript and WebAssembly to compute here.</div>
+<p id="status" role="status">Static CLI example. Enable JavaScript and WebAssembly to compute here.</p>
 </section>
 <section class="plot">
-<div class="row"><strong class="tag">02 / Digit path</strong><span class="tag" id="range">First 50 places</span></div>
+<strong class="tag">02 / First 50 places</strong>
 <div id="drawing">@@PLOT@@</div>
-<p>Follow consecutive decimals around the circle. Each line joins one digit to the next, starting at the red dot. <b id="route">1 → 4 → 1 → 5</b>.</p>
-</section>
-</div>
-<section id="result" hidden>
-<div class="row"><h2 id="result-title">Digits</h2><button id="copy">Copy digits</button></div>
-<pre id="digits" tabindex="0"></pre>
-<p id="work"></p>
-</section>
+<p>Follow consecutive decimals around the circle, starting at the red dot.</p>
+</section></div></div>
 <div class="reading">
 <section>@@LOCAL@@</section>
 <section>@@BENCH@@</section>
 <section>@@METHOD@@</section>
 <details><summary>Browser arithmetic and licenses</summary>
 <p>A disposable worker runs the LLVM split in WebAssembly. JavaScript BigInt handles the large products, square root and division. The browser skips the native GMP factor cancellation. The worker receives only the count and compiled code. The page checks every returned digit against a bundled reference generated with MPFR. Nothing is saved or sent.</p>
-<p>llvm-pi is MIT licensed. The terminal uses ghostty-web 0.4.0 with the Ghostty VT parser.</p>
-<pre>@@LICENSE@@</pre></details>
+<p>llvm-pi is MIT licensed. Elm manages the calculator. The terminal uses ghostty-web 0.4.0 with the Ghostty VT parser.</p>
+<h3>Elm line editor</h3><pre>@@EDITORLICENSE@@</pre>
+<h3>Ghostty Web</h3><pre>@@LICENSE@@</pre></details>
 </div></main>
 <footer>llvm-pi <a href="#top">Back to top ↑</a></footer>
 <script type="application/octet-stream" id="kernel">@@WASM@@</script>
 <script type="text/plain" id="reference">@@REFERENCE@@</script>
 <script type="text/plain" id="worker">@@WORKER@@</script>
 <script>@@GHOSTTY@@</script>
+<script id="elm">@@ELM@@</script>
 <script>@@PLOTTER@@
+@@CURSOR@@
 @@RUNTIME@@
 @@APP@@</script>
 </body></html>

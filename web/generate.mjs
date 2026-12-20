@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {draw} from './plot.mjs'
-const [wasm,ghostty,out] = process.argv.slice(2)
+const [wasm,ghostty,out,frontend] = process.argv.slice(2)
 const read = path => fs.readFileSync(path,'utf8')
 const md = read('README.md')
 const reference = read('pi_reference.txt').trim()
@@ -20,18 +20,19 @@ const parts = {
   URL:'https://pmarreck.github.io/llvm-pi',
   DESCRIPTION:'Compute up to 1,000,000 decimal places of π locally, check every digit and explore the LLVM binary split.',
   ALT:'llvm-pi and a circular path connecting the first 50 decimal places of pi',
-  META:JSON.stringify({schema:1,kind:'guide',title:'llvm-pi',language:'en',sources:['README.md','chudnovsky.ll','bench/mpfr-pi.c','pi_reference.txt']}).replaceAll('<','\\u003c'),
+  META:JSON.stringify({schema:1,kind:'guide',title:'llvm-pi',language:'en',sources:['README.md','elm/src/Main.elm','chudnovsky.ll','bench/mpfr-pi.c','pi_reference.txt']}).replaceAll('<','\\u003c'),
   LEAD:html(opening), CONSOLE:escape(example), BENCH:section('Native benchmark'),
   LOCAL:section('Run locally'), METHOD:section('How it works'),
   PLOT:plot, CSS:read('web/style.css'), PLOTTER:inline('plot'),
   WASM:fs.readFileSync(wasm).toString('base64'), REFERENCE:reference,
   GHOSTTY:read(ghostty+'/dist/ghostty-web.umd.cjs'),
-  LICENSE:escape(read(ghostty+'/LICENSE')),
+  LICENSE:escape(read(ghostty+'/LICENSE')), EDITORLICENSE:escape(read('LineEditor-LICENSE')),
   WORKER:inline('compute')+`
 onmessage=({data})=>{
   const report = progress => postMessage({progress})
   postMessage(compute(data.module,data.n,data.n>=100000 ? report : undefined))
 }`,
+  ELM:read(frontend+'/elm.min.js'), CURSOR:read('web/cursor.js'),
   RUNTIME:read('web/runtime.js'), APP:read('web/app.js')
 }
 const used = new Set()

@@ -12,6 +12,7 @@ const expected = fs.readFileSync('pi_reference.txt','utf8')
 const browser = spawn('chromium',[...(process.env.NIX_BUILD_TOP && !source.startsWith("https:") ? ["--no-sandbox"] : []),'--headless','--disable-gpu','--no-first-run','--disable-background-networking',
   '--remote-debugging-pipe','--user-data-dir='+profile,'about:blank'],
   {stdio:['ignore','ignore','inherit','pipe','pipe']})
+const errors=[]
 let id=0,buf=''
 const callbacks=new Map()
 const events=new Map()
@@ -19,7 +20,7 @@ browser.stdio[4].setEncoding('utf8').on('data',data=>{
   buf+=data
   while(buf.includes('\0')){
     const j=buf.indexOf('\0'), msg=JSON.parse(buf.slice(0,j))
-    if(msg.method==="Runtime.consoleAPICalled") console.log(msg.params.args.map(a=>a.description))
+    if(msg.method==="Runtime.exceptionThrown" || (msg.method==="Runtime.consoleAPICalled" && msg.params.type==="error")) errors.push(JSON.stringify(msg.params).slice(0,500))
     buf=buf.slice(j+1)
     if(callbacks.has(msg.id)){callbacks.get(msg.id)(msg);callbacks.delete(msg.id)}
     if(events.has(msg.method)){events.get(msg.method)(msg);events.delete(msg.method)}
@@ -49,183 +50,180 @@ try {
     assert.ok(!result.errorText,result.errorText)
     await ready
   }
-  const finished=async n=>{
-    const state=await js(`new Promise(resolve=>{
-      const status=document.querySelector('#status')
-      const check=()=>{if(/verified|unavailable|mismatch/.test(status.textContent))resolve(status.textContent)}
-      new MutationObserver(check).observe(status,{childList:true});check()
-    })`)
-    assert.match(state,/verified/)
-    assert.equal(await js('q("#digits").textContent===q("#reference").textContent.slice(0,'+(n+2)+')'),true)
-    if(n<=100000) assert.equal(await js('q("#digits").textContent.slice(-50)'),expected.slice(0,n+2).slice(-50))
-  }
-  // Drive ghostty-web 0.4's 530 ms blink clock by hand. The unmodified
-  // renderer still paints the prompt and cursor on real animation frames.
+
   const {identifier}=await dom('Page.addScriptToEvaluateOnNewDocument',{source:`
-    const blinkTimers=new Map()
-    const schedule=window.setInterval, clear=window.clearInterval
-    let nextTimer=0
-    window.setInterval=(fn,ms,...args)=>{
-      if(ms!==530) return schedule(fn,ms,...args)
-      blinkTimers.set(--nextTimer,fn)
-      return nextTimer
+    window.q=s=>document.querySelector(s)
+    window.now=0
+    performance.now=()=>window.now
+    window.framesDone=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))
+    window.edit=value=>{
+      q('#count').value=value
+      q('#count').dispatchEvent(new Event('input',{bubbles:true}))
     }
-    window.clearInterval=id=>{if(!blinkTimers.delete(id)) clear(id)}
-    async function cursorFrame(tick) {
-      if(tick) for(const fn of blinkTimers.values()) fn()
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-      const canvas=document.querySelector('#tty canvas')
-      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
-      // Prompt and block share the gold ink. Only the solid block has
-      // a filled 6 by 10 rectangle.
-      const gold=i=>pixels[i]===255 && pixels[i+1]===198 && pixels[i+2]===0
-      for(let y=0;y<=canvas.height-10;y++) {
-        scan: for(let x=0;x<=canvas.width-6;x++) {
-          for(let row=y;row<y+10;row++) for(let col=x;col<x+6;col++)
-            if(!gold(4*(row*canvas.width+col))) continue scan
-          return true
-        }
+    window.submit=value=>{edit(value);q('form').requestSubmit()}
+    window.nativeWorker=Worker
+    window.waitFor=check=>new Promise((resolve,reject)=>{
+      const deadline=setTimeout(()=>reject(Error('Waiting for '+check+': '+q('#status')?.textContent)),90000)
+      function poll(){
+        if(check()) { clearTimeout(deadline);resolve(true) }
+        else requestAnimationFrame(poll)
       }
-      return false
+      poll()
+    })
+    window.mockReply=handler=>{
+      window.Worker=class extends nativeWorker {
+        postMessage(input){ handler(this,input) }
+      }
     }
   `})
-  const frame=tick=>js('cursorFrame('+tick+')')
-  const blinking=async()=>{
-    assert.equal(await frame(false),true)
-    assert.equal(await frame(true),false)
-    assert.equal(await frame(true),true)
-    assert.equal(await frame(true),false)
+  const wait=condition=>js(`waitFor(()=>${condition})`)
+  const frames=()=>js('framesDone()')
+  const finished=async n=>{
+    const label=n.toLocaleString('en-US')
+    await wait(`q("#status")?.textContent.endsWith("/ ${label} decimals verified")`)
+    await frames()
+    assert.equal(await js(`q("#digits").textContent===q("#reference").textContent.slice(0,${n+2})`),true)
+    if(n<=100000) assert.equal(await js('q("#digits").textContent'),expected.slice(0,n+2))
+    assert.equal(await js('q("#progress") || q("#stop")'),null)
   }
-  const steady=async()=>{
-    assert.equal(await frame(false),true)
-    assert.equal(await frame(true),true)
-    assert.equal(await js('blinkTimers.size'),0)
+  const key=async key=>{
+    const code=/^\d$/.test(key)?'Digit'+key:key
+    const text=key==='Enter'?'\r':key.length===1?key:''
+    await dom('Input.dispatchKeyEvent',{type:'keyDown',key,text,code})
+    await dom('Input.dispatchKeyEvent',{type:'keyUp',key,code})
   }
-  for (const width of [1360,390,320]) {
-    await dom('Emulation.setDeviceMetricsOverride',{width,height:width===1360?940:844,deviceScaleFactor:1,mobile:width<800})
+  const type=async s=>{for(const c of s) await key(c)}
+  const viewport=(width,height)=>dom('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<800})
+  const noOverflow=async()=>assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true)
+  const million=`q('[data-n="1000000"]')`
+  const calc=async n=>{
+    await js(`submit('${n}')`)
+    await finished(n)
+  }
+  const mismatch=async n=>{
+    await js(`mockReply((worker,{n})=>{
+      const terms=Math.floor(n/14.181647462725478)+1
+      worker.dispatchEvent(new MessageEvent('message',{data:{
+        digits:q('#reference').textContent.slice(0,n+1)+'x',terms,merges:terms-1
+      }}))
+    });submit('${n}')`)
+    await wait('q("#status").textContent.includes("mismatch")')
+    await js('window.Worker=nativeWorker')
+    assert.equal(await js('!!q("#result")'),false)
+  }
+  for(const width of [1360,390,320,3440]) {
+    await viewport(width,width===3440?1440:width===1360?940:844)
     await dom('Emulation.setTouchEmulationEnabled',{enabled:width<800})
     await navigate(url+'?layout='+width)
     await finished(50)
-    assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true)
-    assert.equal(await js('!!q("#tty canvas")'),true)
-    assert.equal(await js('!q("#console").hidden && !!tty'),true)
-    assert.equal(await js('q("#tty").contains(document.activeElement)'),await js('matchMedia("(min-width: 801px) and (pointer: fine), (min-width: 801px) and (pointer: none)").matches'))
-    assert.equal(await js('getComputedStyle(q("summary")).cursor'),'pointer')
+    await noOverflow()
+    assert.equal(await js('!!q("#tty canvas") && !!q("#console")'),true)
+    assert.equal(await js('q("#tty").contains(document.activeElement)'),width>=800)
+    assert.equal(await js('scrollY'),0)
     assert.equal(await js('document.querySelectorAll("head #frontmatter").length'),1)
     assert.equal(await js('JSON.parse(q("#frontmatter").textContent).schema'),1)
-    await js('new Promise(requestAnimationFrame)')
+    if(width===3440) {
+      assert.ok(await js('q("#workspace").clientWidth>2100 && q("#result").getBoundingClientRect().left>=q("#demo").getBoundingClientRect().right'))
+    }
     if(shots) fs.writeFileSync(path.join(shots,'page-'+width+'.png'),Buffer.from((await dom('Page.captureScreenshot')).data,'base64'))
     const transparent='rgba(0, 0, 0, 0)'
-    assert.deepEqual(await js(`[q('#tty'),q('#tty textarea')].map(el=>getComputedStyle(el).caretColor)`),
-      [transparent,transparent])
-    assert.notEqual(await js('getComputedStyle(count).caretColor'),transparent)
-    if(await js('q("#tty").matches(":focus-within")')) await blinking()
-    else await steady()
-    await js('count.focus()')
-    await steady()
-    await js('q("#tty").focus()')
-    assert.notEqual(await js('getComputedStyle(q("#tty")).boxShadow'),'none')
-    await blinking()
-    await js('count.focus();tty.focus()')
-    await blinking()
-    // Keep the keyboard input selected while simulating another window
-    // taking focus. Background tabs can suspend animation frames entirely.
-    await js(`Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>false})
-      window.dispatchEvent(new Event('blur'))`)
-    await steady()
-    await js("delete document.hasFocus;window.dispatchEvent(new Event('focus'))")
-    await blinking()
-    await js('count.focus()')
-    await steady()
-    await js('q("[data-n=\'100000\']").click()')
+    assert.deepEqual(await js(`[q('#tty'),q('#tty textarea')].map(el=>getComputedStyle(el).caretColor)`),[transparent,transparent])
+    assert.notEqual(await js('getComputedStyle(q("#count")).caretColor'),transparent)
+    await verifyCursor({dom,js,frames,key,type,finished,width,viewport})
+    await js('q("summary").focus()')
+    assert.equal(await js('getComputedStyle(q("summary")).cursor'),'pointer')
+    assert.equal(await js('getComputedStyle(q("summary"),"::marker").cursor'),'pointer')
+    await key('Enter')
+    assert.equal(await js('q("details").open'),true)
+    await noOverflow()
+    await key('Enter')
+    assert.equal(await js('q("details").open'),false)
+    await js('window.scrollTo(0,0)')
+    if(width<800) {
+      const point=await js(`(()=>{const b=q('[data-n="1000"]').getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height/2}})()`)
+      await dom('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]})
+      await dom('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      await finished(1000)
+    }
+    await js(`q('[data-n="100000"]').click()`)
     await finished(100000)
-    assert.equal(await js('q("#digits").textContent'),expected)
     assert.equal(await js('q("#range").textContent'),'Places 99,951 – 100,000')
-    assert.equal(await js('count.max'),'1000000')
-    assert.equal(await js('count.value="1000001"; count.validity.rangeOverflow'),true)
-    const million = 'q("[data-n=\'1000000\']")'
+    assert.equal(await js('q("#count").max'),'1000000')
+    assert.equal(await js('edit("1000001");q("#count").validity.rangeOverflow'),true)
     assert.equal(await js(million+'.textContent'),'1,000,000')
-    assert.equal(await js(`(()=>{
-      ${million}.click()
-      const started=!q('#progress').hidden && !q('#stop').hidden
-      q('#stop').click()
-      return started && q('#progress').hidden && q('#result').hidden
-    })()`),true)
+    await js(million+'.click()')
+    await wait('!!q("#progress") && !!q("#stop")')
+    await js('q("#stop").click()')
+    await wait('q("#status").textContent.includes("canceled")')
+    assert.equal(await js('!!q("#progress") || !!q("#result")'),false)
     await js(`
       window.phases=[]
-      new MutationObserver(()=>{
+      window.watch=new MutationObserver(()=>{
         const bar=q('#progress')
-        if(!bar.hidden) phases.push([bar.dataset.stage,bar.position])
-      }).observe(q('#progress'),{attributes:true})
+        if(bar) phases.push([bar.dataset.stage,bar.position])
+      })
+      watch.observe(q('#controls'),{attributes:true,childList:true,subtree:true})
       ${million}.click()
     `)
     await finished(1000000)
-    assert.equal(await js('phases.some(([s,p])=>s==="split" && p>0 && p<1)'),true)
-    assert.equal(await js('phases.some(([s,p])=>s==="root" && p>0 && p<1)'),true)
-    assert.equal(await js('q("#progress").hidden && q("#stop").hidden'),true)
-    assert.equal(await js('q("#digits").textContent.length'),1000002)
+    await js('watch.disconnect()')
+    for (const phase of ['split','root']) {
+      assert.equal(await js(`phases.some(([s,p])=>s==="${phase}" && p>0 && p<1)`),true)
+    }
     assert.equal(await js('q("#digits").childElementCount'),200)
     assert.equal(await js(`(async()=>{
       const box=q('#digits')
       box.scrollTop=box.scrollHeight
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      await framesDone()
       box.scrollTop=box.scrollHeight
-      return box.lastElementChild.textContent.endsWith(reference.slice(-50))
+      return box.lastElementChild.textContent.endsWith(q('#reference').textContent.slice(-50))
         && box.lastElementChild.getBoundingClientRect().top<box.getBoundingClientRect().bottom
     })()`),true)
-    // Exercise the actual copy handler without touching the system clipboard.
-    assert.equal(await js(`(async()=>{
-      let copied
-      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:s=>{copied=s}}})
-      await q('#copy').onclick({currentTarget:q('#copy')})
-      delete navigator.clipboard
-      return copied===reference
-    })()`),true)
+    await js(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>{window.copied=s}}})
+      q('#copy').click()`)
+    await wait('q("#copy").textContent==="Copied"')
+    assert.equal(await js('delete navigator.clipboard;window.copied===q("#reference").textContent'),true)
     assert.equal(await js('q("#range").textContent'),'Places 999,951 – 1,000,000')
-    assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true)
-    assert.match(await js('show({digits:q("#digits").textContent.slice(0,-1)+"x"});q("#status").textContent'),/mismatch/)
-    await js(million+'.click();q("#reset").click()')
+    await noOverflow()
+    await mismatch(1000000)
+    await js(million+'.click()')
+    await wait('!!q("#stop")')
+    await js('q("#reset").click()')
     await finished(50)
-    assert.equal(await js('q("#progress").hidden'),true)
     assert.equal(await js('q("#digits").childElementCount'),0)
     await js('q("#tty textarea").focus()')
-    const typeCount=async value=>{
-      for (const key of [...value,'Enter']) {
-        await dom('Input.dispatchKeyEvent',{type:'keyDown',key,text:key==='Enter'?'\r':key,code:key==='Enter'?'Enter':'Digit'+key})
-        await dom('Input.dispatchKeyEvent',{type:'keyUp',key})
-      }
-    }
-    await typeCount('10000001')
-    assert.match(await js('q("#status").textContent'),/Enter a whole number/)
-    await typeCount('78')
+    await type('10000001')
+    await key('Enter')
+    await wait('q("#status").textContent.includes("Enter a whole number")')
+    await type('78')
+    await key('Enter')
     await finished(78)
-    assert.equal(await js('count.value="0";q("form").requestSubmit();count.validity.rangeUnderflow'),true)
-    assert.match(await js('run("100000");q("#stop").click();q("#status").textContent'),/canceled/)
-    await js('count.value="360";q("form").requestSubmit()')
-    await finished(360)
-    assert.equal(await js('q("#digits").textContent'),expected.slice(0,362))
-    await js('run("100000");q("#reset").click()')
+    assert.equal(await js('submit("0");q("#count").validity.rangeUnderflow'),true)
+    await wait('q("#status").textContent.includes("Enter a whole number")')
+    await js('submit("100000")')
+    await wait('!!q("#stop")')
+    await js('q("#stop").click()')
+    await wait('q("#status").textContent.includes("canceled")')
+    await calc(360)
+    await js('submit("100000")')
+    await wait('!!q("#stop")')
+    await js('q("#reset").click()')
     await finished(50)
-    assert.match(await js('show({digits:"3.14"});q("#status").textContent'),/mismatch/)
-    console.log(width,'px · calculator, terminal, bounds, cancel, reset, mismatch passed')
+    await mismatch(50)
+    assert.deepEqual(errors,[])
+    console.log(width,'px · Elm calculator, terminal, bounds, cancel, reset, mismatch passed')
   }
-  await dom('Emulation.setDeviceMetricsOverride',{width:1360,height:860,deviceScaleFactor:1,mobile:false})
+  await viewport(1360,860)
   await dom('Emulation.setTouchEmulationEnabled',{enabled:false})
   await navigate(url+'?fragment#native-benchmark')
   await finished(50)
   assert.equal(await js('q("#tty").matches(":focus-within")'),false)
-  await steady()
-  // A worker failure must release the busy state and leave the page usable.
-  await js(`window.nativeWorker=Worker
-    window.Worker=class extends nativeWorker {
-      postMessage(){this.dispatchEvent(new ErrorEvent('error'))}
-    }
-    run("1000000")
-    window.Worker=nativeWorker`)
-  assert.match(await js('q("#status").textContent'),/failed.*1,000,000/)
-  assert.equal(await js('q("#progress").hidden && !q("#controls").hidden && !q("#reset").hidden'),true)
-  await js('q("#reset").click()')
+  await js(`mockReply(worker=>worker.dispatchEvent(new ErrorEvent('error')));submit("1000000")`)
+  await wait('q("#status").textContent.includes("Calculation failed")')
+  assert.equal(await js('!q("#progress") && !!q("#controls") && !q("#reset").hidden'),true)
+  await js('window.Worker=nativeWorker;q("#reset").click()')
   await finished(50)
+
   // Ghostty focuses its keyboard textarea on mouse down. A textarea
   // positioned at the document origin scrolls the canvas away mid-drag.
   const [left,y,right,initialScroll]=await js(`(()=>{
@@ -247,18 +245,140 @@ try {
   const copied=await js('window.copied')
   assert.deepEqual({scrolls,copied},{scrolls:Array(3).fill(initialScroll),copied:'$ ./pi'})
   console.log('Terminal drag kept the page at',initialScroll,'and copied',copied)
-  await dom('Page.removeScriptToEvaluateOnNewDocument',{identifier})
-  await dom('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true})
+
+  await dom('Emulation.setPageScaleFactor',{pageScaleFactor:1.5})
+  await noOverflow()
+  await dom('Emulation.setPageScaleFactor',{pageScaleFactor:1})
+  const reload=new Promise(resolve=>events.set('Page.loadEventFired',resolve))
+  await dom('Page.reload')
+  await reload
+  await wait('location.hash==="#native-benchmark" && !!q("#digits") && !q("#tty").contains(document.activeElement)')
+  await viewport(320,844)
   await dom('Emulation.setTouchEmulationEnabled',{enabled:true})
   await dom('Page.addScriptToEvaluateOnNewDocument',{source:'window.WebAssembly=undefined'})
   await navigate(url+'?fallback')
-  assert.equal(await js('!q("#example").hidden && q("#controls").hidden && q("#example").textContent.includes("3.14159265358")'),true)
+  await wait('q("#status").textContent.includes("unavailable")')
+  assert.equal(await js('!!q("#example") && !q("#controls") && q("#example").textContent.includes("3.14159265358")'),true)
+  await dom('Page.removeScriptToEvaluateOnNewDocument',{identifier})
   await dom('Emulation.setScriptExecutionDisabled',{value:true})
   await navigate(url+'?static#native-benchmark')
   assert.equal(await js('document.querySelectorAll("tbody tr").length'),2)
-  assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true)
+  await noOverflow()
   assert.equal(await js('document.querySelector("#example").textContent.split("\\n")[1]'),expected.slice(0,52))
+  assert.deepEqual(errors,[])
   console.log('No Wasm and no JavaScript fallbacks passed')
 } finally {
   await send('Browser.close')
+}
+
+// Read actual pixels at an ASCII insertion index in the prompt. Ghostty
+// rounds cell width up to whole CSS pixels at device scale factor one.
+async function verifyCursor({dom,js,frames,key,type,finished,width,viewport}) {
+  await js(`window.cellAt=(index)=>{
+    const canvas=q('#tty canvas'), ctx=canvas.getContext('2d')
+    const cell=Math.ceil(ctx.measureText('M').width)
+    const cols=canvas.width/cell, rowHeight=canvas.height/8
+    const row=1+Math.ceil(53/cols)+Math.floor((9+index)/cols)
+    return [...ctx.getImageData(((9+index)%cols)*cell,row*rowHeight,1,1).data].slice(0,3)
+  }`)
+  const full=[255,198,0],bare=[25,53,73]
+  const pixel=async(elapsed,index,expected)=>{
+    await js(`window.now+=${elapsed};framesDone()`)
+    const actual=await js(`cellAt(${index})`)
+    assert.ok(actual.every((v,i)=>Math.abs(v-expected[i])<=2),
+      'at '+width+'px, cursor '+index+' after '+elapsed+' ms painted '+actual+' expected '+expected)
+  }
+  const pulse=async()=>{
+    await pixel(0,0,full)
+    await pixel(250,0,[140,126,37])
+    await pixel(250,0,bare)
+    await pixel(250,0,[140,126,37])
+    await pixel(250,0,full)
+  }
+  if(width>=800) await pulse()
+  else await pixel(500,0,full)
+  await js('q("#count").focus()')
+  await pixel(500,0,full)
+  await js('q("#tty").focus()')
+  assert.notEqual(await js('getComputedStyle(q("#tty")).boxShadow'),'none')
+  await pulse()
+  await pixel(500,0,bare)
+  await js('q("#count").focus()')
+  await pixel(0,0,full)
+  await js('q("#tty textarea").focus()')
+  await pixel(0,0,full)
+  await pixel(500,0,bare)
+  await js(`Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>false})
+    window.dispatchEvent(new Event('blur'))`)
+  await pixel(0,0,full)
+  await js("delete document.hasFocus;window.dispatchEvent(new Event('focus'))")
+  await pixel(0,0,full)
+  await dom('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
+  await frames()
+  await pixel(500,0,full)
+  await dom('Emulation.setEmulatedMedia',{features:[]})
+  await frames()
+  await type('18')
+  await pixel(0,2,full)
+  await pixel(500,2,bare)
+  await key('ArrowLeft')
+  await pixel(0,1,full)
+  await pixel(0,2,bare)
+  await type('7')
+  await pixel(0,2,full)
+  await key('Home')
+  await key('Backspace')
+  await pixel(0,0,full)
+  await key('End')
+  await key('Delete')
+  await pixel(0,3,full)
+  await key('ArrowLeft')
+  await key('Backspace')
+  await pixel(0,1,full)
+  await key('Delete')
+  await pixel(0,1,full)
+  await type('9')
+  await key('Home')
+  await key('ArrowRight')
+  await type('7')
+  await pixel(0,2,full)
+  await key('Enter')
+  await finished(179)
+  await key('ArrowUp')
+  await pixel(0,3,full)
+  await key('ArrowDown')
+  await pixel(0,0,full)
+  const paste=text=>js(`(()=>{
+    const data=new DataTransfer()
+    data.setData('text/plain',${JSON.stringify(text)})
+    q('#tty textarea').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}))
+  })()`)
+  await paste('./pi             173')
+  await key('ArrowLeft')
+  await pixel(0,19,full)
+  if(width===320) {
+    await viewport(1120,860)
+    await frames()
+    await pixel(0,19,full)
+    await viewport(320,844)
+    await frames()
+    await pixel(0,19,full)
+  }
+  await js('q("#count").focus();q("#tty textarea").focus()')
+  await pixel(0,19,full)
+  await key('Enter')
+  await frames()
+  await finished(173)
+  await type('18')
+  await key('ArrowLeft')
+  await pixel(0,1,full)
+  await paste('7')
+  await pixel(0,2,full)
+  await key('Enter')
+  await finished(178)
+  await js('q("#count").focus();q("#count").select()')
+  await type('179')
+  await key('Enter')
+  await frames()
+  await finished(179)
 }

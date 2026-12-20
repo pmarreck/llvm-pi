@@ -39,7 +39,9 @@ Each Chudnovsky term adds about 14 decimal places. [Handwritten LLVM IR](https:/
 
 ## Browser demo
 
-Choose **1,000,000** to watch the series and square root converge. You can cancel or reset at any time. The browser runs the LLVM binary split in WebAssembly and uses JavaScript BigInt for large integers. It checks every digit against a reference generated independently with MPFR.
+Choose **1,000,000** to follow the series, square root, division and formatting. You can cancel or reset at any time. For a custom count, enter it in the form or type `./pi 179` at the prompt. Use the arrow keys to edit or recall a command, then press Enter.
+
+Elm manages input, progress and verification. A worker runs the LLVM binary split in WebAssembly and uses JavaScript BigInt for large integers. When an integer would exceed the browser's limit, the worker splits it into smaller pieces. Elm checks every digit against a reference generated independently with MPFR.
 
 For offline use, run `nix build .#site` and open `result/README.html`.
 

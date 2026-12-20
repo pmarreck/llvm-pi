@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>llvm-pi · Compute and check the digits of π</title>
 <meta name="description" content="Compute up to 1,000,000 decimal places of π locally, check every digit and explore the LLVM binary split.">
-<script type="application/json" id="frontmatter">{"schema":1,"kind":"guide","title":"llvm-pi","language":"en","sources":["README.md","chudnovsky.ll","bench/mpfr-pi.c","pi_reference.txt"]}</script>
+<script type="application/json" id="frontmatter">{"schema":1,"kind":"guide","title":"llvm-pi","language":"en","sources":["README.md","elm/src/Main.elm","chudnovsky.ll","bench/mpfr-pi.c","pi_reference.txt"]}</script>
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta property="og:type" content="website">
@@ -23,7 +23,7 @@
 <style>*{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{--ink:#102f43;--paper:#faf9f3;--red:#bf4122;--mint:#a0f6d3;--line:#b3c7c5;--mono:"Berkeley Mono",ui-monospace,monospace}
-body{background:var(--paper);color:var(--ink);margin:auto;padding:0 5vw;max-width:1300px;font:17px/1.55 system-ui,sans-serif}
+body{background:var(--paper);color:var(--ink);margin:auto;padding:0 5vw;max-width:2500px;font:17px/1.55 system-ui,sans-serif}
 a{color:inherit;text-underline-offset:4px}
 a:hover{color:var(--red)}
 header,footer,.row,nav,.brand,.presets{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -46,7 +46,8 @@ p{margin:10px 0}
 .tag{font-size:12px;letter-spacing:.07em;text-transform:uppercase}
 .panel .tag,.hint{color:#c1d9e8}
 button,input{border:1px solid #7893a3;border-radius:6px;min-height:40px;padding:7px 12px;font-size:15px;background:transparent;color:inherit}
-button,summary{cursor:pointer}
+a,button:enabled,summary,summary::marker{cursor:pointer}
+button:disabled{opacity:.65;cursor:default}
 button:hover,button[aria-pressed=true]{background:#ffffff18;border-color:currentColor}
 button[aria-pressed=true]{color:var(--mint)}
 :focus-visible{outline:3px solid #e78319;outline-offset:3px}
@@ -84,7 +85,31 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65}
 .reading pre{background:#eaf0eb;border-radius:8px;padding:16px}
 table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
 th,td{border-bottom:1px solid var(--line);padding:9px 5px;text-align:left}
-summary{font-weight:600}
+summary{font-weight:600;padding:12px 10px;border-radius:8px}
+summary:hover,summary:focus-visible,details[open] summary{background:#dcece5;text-decoration:underline;text-underline-offset:4px}
+details[open] summary{box-shadow:inset 4px 0 var(--mint)}
+pi-terminal,pi-path,pi-output{display:block}
+pi-terminal{min-width:0}
+pi-terminal:focus-within{outline:2px solid var(--mint)!important;outline-offset:3px}
+.intro{max-width:72ch}
+#controls small{display:block;margin-top:10px}
+#result{margin-top:22px;overflow:hidden}
+#result h2{min-width:0}
+#copy{flex-shrink:0}
+#work{line-height:1.55;color:#345768}
+@media(min-width:1500px){
+ #workspace{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px}
+ #workspace:has(pi-output) #demo{grid-column:1}
+ #workspace:not(:has(pi-output)) #demo{grid-column:1/-1}
+ #demo{min-width:0}
+ #result{margin:0;background:white}
+ #digits{max-height:26em}
+ .reading{display:grid;grid-template-columns:1fr 1fr;gap:0 4vw;max-width:none;margin-top:20px}
+ .reading section,.reading details{min-width:0;max-width:76ch;margin:20px auto;width:100%}
+ #drawing svg{max-width:460px;width:100%}
+ #result .row{flex-wrap:wrap}
+}
+
 @media(max-width:800px){
  #demo{grid-template-columns:1fr}
  header{font-size:13px;padding:15px 0}nav{gap:14px}
@@ -109,39 +134,19 @@ summary{font-weight:600}
 <h1>Compute <i>π</i>.</h1>
 <div class="intro"><p>Print millions of digits of π from the command line with LLVM, GMP and the Chudnovsky series. On an Apple M4 running macOS, the single-threaded, profile-guided build averaged <a href="#native-benchmark">7.96 s of user CPU time for 10 million digits</a>. Here are the first 50 decimal places.</p>
 </div>
+<div id="mount">
 <div id="demo">
 <section class="panel">
-<div class="row"><strong class="tag">01 / Local calculator</strong><button id="reset" hidden>Reset ↺</button></div>
+<strong class="tag">01 / Native example</strong>
 <pre id="example">$ ./pi 50
 3.14159265358979323846264338327950288419716939937510</pre>
-<div id="controls" hidden>
-<form><label for="count">Decimal places</label>
-<div class="row"><input type="number" id="count" min="1" max="1000000" required value="50" inputmode="numeric">
-<button id="run">Compute ↵</button><button id="stop" type="button" hidden>Cancel</button></div></form>
-<div class="presets"><button data-n="50">50</button><button data-n="1000">1,000</button><button data-n="10000">10,000</button><button data-n="100000">100,000</button><button data-n="1000000">1,000,000</button></div>
-<div id="activity" hidden>
-<div class="row"><span id="stage"></span><span id="detail"></span></div>
-<progress id="progress" aria-labelledby="stage" aria-describedby="detail" hidden></progress>
-</div>
-<div id="console" hidden>
-<div class="row"><span class="tag">Ghostty</span><span class="tag">Wasm + BigInt</span></div>
-<div id="tty"></div>
-<p class="hint">At <code>places &gt;</code> type 1 to 1,000,000 and press Enter. The prompt accepts a digit count only.</p>
-</div>
-</div>
-<div id="status" role="status">Static CLI example. Enable JavaScript and WebAssembly to compute here.</div>
+<p id="status" role="status">Static CLI example. Enable JavaScript and WebAssembly to compute here.</p>
 </section>
 <section class="plot">
-<div class="row"><strong class="tag">02 / Digit path</strong><span class="tag" id="range">First 50 places</span></div>
+<strong class="tag">02 / First 50 places</strong>
 <div id="drawing"><svg viewBox="0 0 320 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Decimal path 14159265358979323846264338327950288419716939937510"><circle cx="160" cy="160" r="125" fill="#faf9f3" stroke="#719a92"/><path d="M160.00 35.00 L160.00 26.00" stroke="#60958e"/><path d="M167.85 35.25 L168.10 31.25" stroke="#60958e"/><path d="M175.67 35.99 L176.17 32.02" stroke="#60958e"/><path d="M183.42 37.21 L184.17 33.28" stroke="#60958e"/><path d="M191.09 38.93 L192.08 35.05" stroke="#60958e"/><path d="M198.63 41.12 L199.86 37.31" stroke="#60958e"/><path d="M206.02 43.78 L207.49 40.06" stroke="#60958e"/><path d="M213.22 46.90 L214.93 43.28" stroke="#60958e"/><path d="M220.22 50.46 L222.15 46.96" stroke="#60958e"/><path d="M226.98 54.46 L229.12 51.08" stroke="#60958e"/><path d="M233.47 58.87 L238.76 51.59" stroke="#60958e"/><path d="M239.68 63.69 L242.23 60.60" stroke="#60958e"/><path d="M245.57 68.88 L248.31 65.96" stroke="#60958e"/><path d="M251.12 74.43 L254.04 71.69" stroke="#60958e"/><path d="M256.31 80.32 L259.40 77.77" stroke="#60958e"/><path d="M261.13 86.53 L264.36 84.18" stroke="#60958e"/><path d="M265.54 93.02 L268.92 90.88" stroke="#60958e"/><path d="M269.54 99.78 L273.04 97.85" stroke="#60958e"/><path d="M273.10 106.78 L276.72 105.07" stroke="#60958e"/><path d="M276.22 113.98 L279.94 112.51" stroke="#60958e"/><path d="M278.88 121.37 L287.44 118.59" stroke="#60958e"/><path d="M281.07 128.91 L284.95 127.92" stroke="#60958e"/><path d="M282.79 136.58 L286.72 135.83" stroke="#60958e"/><path d="M284.01 144.33 L287.98 143.83" stroke="#60958e"/><path d="M284.75 152.15 L288.75 151.90" stroke="#60958e"/><path d="M285.00 160.00 L289.00 160.00" stroke="#60958e"/><path d="M284.75 167.85 L288.75 168.10" stroke="#60958e"/><path d="M284.01 175.67 L287.98 176.17" stroke="#60958e"/><path d="M282.79 183.42 L286.72 184.17" stroke="#60958e"/><path d="M281.07 191.09 L284.95 192.08" stroke="#60958e"/><path d="M278.88 198.63 L287.44 201.41" stroke="#60958e"/><path d="M276.22 206.02 L279.94 207.49" stroke="#60958e"/><path d="M273.10 213.22 L276.72 214.93" stroke="#60958e"/><path d="M269.54 220.22 L273.04 222.15" stroke="#60958e"/><path d="M265.54 226.98 L268.92 229.12" stroke="#60958e"/><path d="M261.13 233.47 L264.36 235.82" stroke="#60958e"/><path d="M256.31 239.68 L259.40 242.23" stroke="#60958e"/><path d="M251.12 245.57 L254.04 248.31" stroke="#60958e"/><path d="M245.57 251.12 L248.31 254.04" stroke="#60958e"/><path d="M239.68 256.31 L242.23 259.40" stroke="#60958e"/><path d="M233.47 261.13 L238.76 268.41" stroke="#60958e"/><path d="M226.98 265.54 L229.12 268.92" stroke="#60958e"/><path d="M220.22 269.54 L222.15 273.04" stroke="#60958e"/><path d="M213.22 273.10 L214.93 276.72" stroke="#60958e"/><path d="M206.02 276.22 L207.49 279.94" stroke="#60958e"/><path d="M198.63 278.88 L199.86 282.69" stroke="#60958e"/><path d="M191.09 281.07 L192.08 284.95" stroke="#60958e"/><path d="M183.42 282.79 L184.17 286.72" stroke="#60958e"/><path d="M175.67 284.01 L176.17 287.98" stroke="#60958e"/><path d="M167.85 284.75 L168.10 288.75" stroke="#60958e"/><path d="M160.00 285.00 L160.00 294.00" stroke="#60958e"/><path d="M152.15 284.75 L151.90 288.75" stroke="#60958e"/><path d="M144.33 284.01 L143.83 287.98" stroke="#60958e"/><path d="M136.58 282.79 L135.83 286.72" stroke="#60958e"/><path d="M128.91 281.07 L127.92 284.95" stroke="#60958e"/><path d="M121.37 278.88 L120.14 282.69" stroke="#60958e"/><path d="M113.98 276.22 L112.51 279.94" stroke="#60958e"/><path d="M106.78 273.10 L105.07 276.72" stroke="#60958e"/><path d="M99.78 269.54 L97.85 273.04" stroke="#60958e"/><path d="M93.02 265.54 L90.88 268.92" stroke="#60958e"/><path d="M86.53 261.13 L81.24 268.41" stroke="#60958e"/><path d="M80.32 256.31 L77.77 259.40" stroke="#60958e"/><path d="M74.43 251.12 L71.69 254.04" stroke="#60958e"/><path d="M68.88 245.57 L65.96 248.31" stroke="#60958e"/><path d="M63.69 239.68 L60.60 242.23" stroke="#60958e"/><path d="M58.87 233.47 L55.64 235.82" stroke="#60958e"/><path d="M54.46 226.98 L51.08 229.12" stroke="#60958e"/><path d="M50.46 220.22 L46.96 222.15" stroke="#60958e"/><path d="M46.90 213.22 L43.28 214.93" stroke="#60958e"/><path d="M43.78 206.02 L40.06 207.49" stroke="#60958e"/><path d="M41.12 198.63 L32.56 201.41" stroke="#60958e"/><path d="M38.93 191.09 L35.05 192.08" stroke="#60958e"/><path d="M37.21 183.42 L33.28 184.17" stroke="#60958e"/><path d="M35.99 175.67 L32.02 176.17" stroke="#60958e"/><path d="M35.25 167.85 L31.25 168.10" stroke="#60958e"/><path d="M35.00 160.00 L31.00 160.00" stroke="#60958e"/><path d="M35.25 152.15 L31.25 151.90" stroke="#60958e"/><path d="M35.99 144.33 L32.02 143.83" stroke="#60958e"/><path d="M37.21 136.58 L33.28 135.83" stroke="#60958e"/><path d="M38.93 128.91 L35.05 127.92" stroke="#60958e"/><path d="M41.12 121.37 L32.56 118.59" stroke="#60958e"/><path d="M43.78 113.98 L40.06 112.51" stroke="#60958e"/><path d="M46.90 106.78 L43.28 105.07" stroke="#60958e"/><path d="M50.46 99.78 L46.96 97.85" stroke="#60958e"/><path d="M54.46 93.02 L51.08 90.88" stroke="#60958e"/><path d="M58.87 86.53 L55.64 84.18" stroke="#60958e"/><path d="M63.69 80.32 L60.60 77.77" stroke="#60958e"/><path d="M68.88 74.43 L65.96 71.69" stroke="#60958e"/><path d="M74.43 68.88 L71.69 65.96" stroke="#60958e"/><path d="M80.32 63.69 L77.77 60.60" stroke="#60958e"/><path d="M86.53 58.87 L81.24 51.59" stroke="#60958e"/><path d="M93.02 54.46 L90.88 51.08" stroke="#60958e"/><path d="M99.78 50.46 L97.85 46.96" stroke="#60958e"/><path d="M106.78 46.90 L105.07 43.28" stroke="#60958e"/><path d="M113.98 43.78 L112.51 40.06" stroke="#60958e"/><path d="M121.37 41.12 L120.14 37.31" stroke="#60958e"/><path d="M128.91 38.93 L127.92 35.05" stroke="#60958e"/><path d="M136.58 37.21 L135.83 33.28" stroke="#60958e"/><path d="M144.33 35.99 L143.83 32.02" stroke="#60958e"/><path d="M152.15 35.25 L151.90 31.25" stroke="#60958e"/><path d="M233.47 58.87 Q145.31 139.77 160.00 35.00" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M160.00 285.00 Q136.22 152.27 233.47 58.87" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 198.63 Q136.22 167.73 160.00 285.00" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 198.63 Q145.31 180.23 41.12 198.63" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 58.87 Q160.00 185.00 278.88 198.63" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 58.87 C87.61 125.94 149.97 80.63 86.53 58.87" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 198.63 Q183.78 167.73 86.53 58.87" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 58.87 Q183.78 152.27 278.88 198.63" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 261.13 Q174.69 139.77 86.53 58.87" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M233.47 58.87 Q160.00 135.00 86.53 261.13" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 198.63 Q145.31 139.77 233.47 58.87" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 58.87 Q136.22 152.27 41.12 198.63" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M233.47 58.87 Q136.22 167.73 86.53 58.87" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M233.47 261.13 Q145.31 180.23 233.47 58.87" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 121.37 Q160.00 185.00 233.47 261.13" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 121.37 C81.42 174.99 105.24 101.68 41.12 121.37" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 121.37 Q183.78 167.73 41.12 121.37" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M160.00 35.00 Q183.78 152.27 278.88 121.37" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M160.00 285.00 Q174.69 139.77 160.00 35.00" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 58.87 Q160.00 135.00 160.00 285.00" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 198.63 Q145.31 139.77 86.53 58.87" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 121.37 Q136.22 152.27 41.12 198.63" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 198.63 Q136.22 167.73 278.88 121.37" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 121.37 Q145.31 180.23 278.88 198.63" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 198.63 Q160.00 185.00 41.12 121.37" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 198.63 C238.58 145.01 214.76 218.32 278.88 198.63" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M233.47 261.13 Q183.78 167.73 278.88 198.63" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 261.13 Q183.78 152.27 233.47 261.13" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 121.37 Q174.69 139.77 86.53 261.13" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 261.13 Q160.00 135.00 278.88 121.37" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M233.47 261.13 Q145.31 139.77 86.53 261.13" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 121.37 Q136.22 152.27 233.47 261.13" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 198.63 Q136.22 167.73 41.12 121.37" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 121.37 Q145.31 180.23 278.88 198.63" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 198.63 Q160.00 185.00 278.88 121.37" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 58.87 Q174.69 180.23 278.88 198.63" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 198.63 Q183.78 167.73 86.53 58.87" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 58.87 Q183.78 152.27 41.12 198.63" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M41.12 121.37 Q174.69 139.77 86.53 58.87" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M160.00 285.00 Q160.00 135.00 41.12 121.37" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 198.63 Q145.31 139.77 160.00 285.00" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M160.00 285.00 Q136.22 152.27 278.88 198.63" stroke="#275eac" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 261.13 Q136.22 167.73 160.00 285.00" stroke="#007b78" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M278.88 121.37 Q145.31 180.23 86.53 261.13" stroke="#c23518" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M86.53 58.87 Q160.00 185.00 278.88 121.37" stroke="#a64918" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M160.00 285.00 Q174.69 180.23 86.53 58.87" stroke="#8348a0" fill="none" stroke-width="1.5" opacity="0.54"/><path d="M233.47 58.87 Q183.78 167.73 160.00 285.00" stroke="#275eac" fill="none" stroke-width="2.8" opacity="1"/><path d="M233.47 261.13 Q183.78 152.27 233.47 58.87" stroke="#007b78" fill="none" stroke-width="2.8" opacity="1"/><path d="M233.47 58.87 Q174.69 139.77 233.47 261.13" stroke="#c23518" fill="none" stroke-width="2.8" opacity="1"/><circle cx="160.00" cy="35.00" r="5" fill="#193549"/><text x="160.00" y="13.00" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">0</text><circle cx="233.47" cy="58.87" r="5" fill="#bf4122"/><text x="246.40" y="41.07" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">1</text><circle cx="278.88" cy="121.37" r="5" fill="#193549"/><text x="299.81" y="114.57" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">2</text><circle cx="278.88" cy="198.63" r="5" fill="#193549"/><text x="299.81" y="205.43" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">3</text><circle cx="233.47" cy="261.13" r="5" fill="#193549"/><text x="246.40" y="278.93" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">4</text><circle cx="160.00" cy="285.00" r="5" fill="#193549"/><text x="160.00" y="307.00" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">5</text><circle cx="86.53" cy="261.13" r="5" fill="#193549"/><text x="73.60" y="278.93" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">6</text><circle cx="41.12" cy="198.63" r="5" fill="#193549"/><text x="20.19" y="205.43" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">7</text><circle cx="41.12" cy="121.37" r="5" fill="#193549"/><text x="20.19" y="114.57" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">8</text><circle cx="86.53" cy="58.87" r="5" fill="#193549"/><text x="73.60" y="41.07" text-anchor="middle" dy=".34em" font-family="monospace" font-weight="bold" font-size="17" fill="#193549">9</text></svg></div>
-<p>Follow consecutive decimals around the circle. Each line joins one digit to the next, starting at the red dot. <b id="route">1 → 4 → 1 → 5</b>.</p>
-</section>
-</div>
-<section id="result" hidden>
-<div class="row"><h2 id="result-title">Digits</h2><button id="copy">Copy digits</button></div>
-<pre id="digits" tabindex="0"></pre>
-<p id="work"></p>
-</section>
+<p>Follow consecutive decimals around the circle, starting at the red dot.</p>
+</section></div></div>
 <div class="reading">
 <section><h2 id="run-locally">Run locally</h2>
 <p>Install <a href="https://nixos.org/download/">Nix</a> with flakes enabled, then run these commands from the checkout.</p>
@@ -193,8 +198,30 @@ summary{font-weight:600}
 </section>
 <details><summary>Browser arithmetic and licenses</summary>
 <p>A disposable worker runs the LLVM split in WebAssembly. JavaScript BigInt handles the large products, square root and division. The browser skips the native GMP factor cancellation. The worker receives only the count and compiled code. The page checks every returned digit against a bundled reference generated with MPFR. Nothing is saved or sent.</p>
-<p>llvm-pi is MIT licensed. The terminal uses ghostty-web 0.4.0 with the Ghostty VT parser.</p>
-<pre>MIT License
+<p>llvm-pi is MIT licensed. Elm manages the calculator. The terminal uses ghostty-web 0.4.0 with the Ghostty VT parser.</p>
+<h3>Elm line editor</h3><pre>MIT License
+
+Copyright (c) 2025 Peter Marreck
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre>
+<h3>Ghostty Web</h3><pre>MIT License
 
 Copyright (c) 2025 Coder
 
@@ -421,6 +448,7 @@ For tests, pass a Ghostty instance directly:
   const ghostty = await Ghostty.load();
   const term = new Terminal({ ghostty });`);return S}const wA=Object.freeze(Object.defineProperty({__proto__:null,default:{}},Symbol.toStringTag,{value:"Module"}));e.CanvasRenderer=u,e.CellFlags=F,e.EventEmitter=U,e.FitAddon=oA,e.Ghostty=Y,e.GhosttyTerminal=f,e.InputHandler=z,e.KeyEncoder=d,e.KeyEncoderOption=r,e.LinkDetector=V,e.OSC8LinkProvider=W,e.SelectionManager=P,e.Terminal=gA,e.UrlRegexProvider=Z,e.getGhostty=v,e.init=iA,Object.defineProperty(e,Symbol.toStringTag,{value:"Module"})});
 </script>
+<script id="elm">(r=>{function Z(r,n,t){return t.a=r,t.f=n,t}function a(t){return Z(2,t,function(n){return function(r){return t(n,r)}})}function n(e){return Z(3,e,function(t){return function(n){return function(r){return e(t,n,r)}}})}function t(a){return Z(4,a,function(e){return function(t){return function(n){return function(r){return a(e,t,n,r)}}}})}function D(u){return Z(5,u,function(a){return function(e){return function(t){return function(n){return function(r){return u(a,e,t,n,r)}}}}})}function b(r,n,t){return 2===r.a?r.f(n,t):r(n)(t)}function s(r,n,t,e){return 3===r.a?r.f(n,t,e):r(n)(t)(e)}function l(r,n,t,e,a){return 4===r.a?r.f(n,t,e,a):r(n)(t)(e)(a)}function R(r,n,t,e,a,u){return 5===r.a?r.f(n,t,e,a,u):r(n)(t)(e)(a)(u)}var v={$:0};function z(r,n){return{$:1,a:r,b:n}}var G=a(z);function d(r){for(var n=v,t=r.length;t--;)n={$:1,a:r[t],b:n};return n}function M(r){for(var n=[];r.b;r=r.b)n.push(r.a);return n}var P=n(function(r,n,t){for(var e=Array(r),a=0;a<r;a++)e[a]=t(n+a);return e}),U=a(function(r,n){for(var t=Array(r),e=0;e<r&&n.b;e++)t[e]=n.a,n=n.b;return t.length=e,{a:t,b:n}});function p(r){throw Error("https://github.com/elm/core/blob/1.0.0/hints/"+r+".md")}function f(r,n){for(var t,e=[],a=H(r,n,0,e);a&&(t=e.pop());a=H(t.a,t.b,0,e));return a}function H(r,n,t,e){if(r!==n){if("object"!=typeof r||null===r||null===n)return"function"==typeof r&&p(5),!1;if(100<t)e.push({a:r,b:n});else for(var a in r.$<0&&(r=Nn(r),n=Nn(n)),r)if(!H(r[a],n[a],t+1,e))return!1}return!0}function i(r,n,t){if("object"!=typeof r)return r===n?0:r<n?-1:1;if(void 0===r.$)return(t=(t=i(r.a,n.a))||i(r.b,n.b))||i(r.c,n.c);for(;r.b&&n.b&&!(t=i(r.a,n.a));r=r.b,n=n.b);return t||(r.b?1:n.b?-1:0)}var J=0;function $(r,n){var t,e={};for(t in r)e[t]=r[t];for(t in n)e[t]=n[t];return e}function c(r,n){if("string"==typeof r)return r+n;if(!r.b)return n;var t={$:1,a:r.a,b:n};r=r.b;for(var e=t;r.b;r=r.b)e=e.b={$:1,a:r.a,b:n};return t}var W=a(function(r,n){n%=r;return 0===r?p(11):0<n&&r<0||n<0&&0<r?n+r:n}),V=Math.ceil,Y=Math.floor,K=Math.log,Q=a(function(r,n){return r+n}),X=a(function(r,n){for(var t=[],e=n.length,a=0;a<e;){var u=n[a],i=n.charCodeAt(a);a++,i<55296||56319<i||(u+=n[a],a++),r(u)&&t.push(u)}return t.join("")}),rr=n(function(r,n,t){for(var e=t.length,a=0;a<e;){var u=t[a],i=t.charCodeAt(a);a++,i<55296||56319<i||(u+=t[a],a++),n=b(r,u,n)}return n}),nr=n(function(r,n,t){for(var e=t.length;e--;){var a=t[e],u=t.charCodeAt(e);n=b(r,a=u<56320||57343<u?a:t[--e]+a,n)}return n}),tr=a(function(r,n){return n.join(r)}),er=n(function(r,n,t){return t.slice(r,n)}),ar=a(function(r,n){for(var t=n.length;t--;){var e=n[t],a=n.charCodeAt(t);if(!r(e=a<56320||57343<a?e:n[--t]+e))return!1}return!0}),ur=a(function(r,n){return 0==n.indexOf(r)}),ir={$:2,b:function(r){return"number"!=typeof r||(r<=-2147483647||2147483647<=r||(0|r)!==r)&&(!isFinite(r)||r%1)?g("an INT",r):y(r)}},cr={$:2,b:function(r){return y(r)}},or={$:2,b:function(r){return"string"==typeof r?y(r):r instanceof String?y(r+""):g("a STRING",r)}},fr=a(function(r,n){return{$:6,d:r,b:n}}),sr=a(function(r,n){return{$:10,b:n,h:r}}),br=a(function(r,n){return{$:9,f:r,g:[n]}}),lr=n(function(r,n,t){return{$:9,f:r,g:[n,t]}}),vr=t(function(r,n,t,e){return{$:9,f:r,g:[n,t,e]}}),dr=a(h);function h(r,n){switch(r.$){case 2:return r.b(n);case 5:return null===n?y(r.c):g("null",n);case 3:return $r(n)?pr(r.b,n,d):g("a LIST",n);case 4:return $r(n)?pr(r.b,n,hr):g("an ARRAY",n);case 6:var t=r.d;return"object"==typeof n&&null!==n&&t in n?(u=h(r.b,n[t]),j(u)?u:xn(b(Ln,t,u.a))):g("an OBJECT with a field named `"+t+"`",n);case 7:t=r.e;return $r(n)?t<n.length?(u=h(r.b,n[t]),j(u)?u:xn(b(Sn,t,u.a))):g("a LONGER array. Need index "+t+" but only see "+n.length+" entries",n):g("an ARRAY",n);case 8:if("object"!=typeof n||null===n||$r(n))return g("an OBJECT",n);var e,a=v;for(e in n)if(Object.prototype.hasOwnProperty.call(n,e)){var u=h(r.b,n[e]);if(!j(u))return xn(b(Ln,e,u.a));a={$:1,a:{a:e,b:u.a},b:a}}return y(Pn(a));case 9:for(var i=r.f,c=r.g,o=0;o<c.length;o++){u=h(c[o],n);if(!j(u))return u;i=i(u.a)}return y(i);case 10:u=h(r.b,n);return j(u)?h(r.h(u.a),n):u;case 11:for(var f=v,s=r.g;s.b;s=s.b){u=h(s.a,n);if(j(u))return u;f={$:1,a:u.a,b:f}}return xn(On(Pn(f)));case 1:return xn(b(Bn,r.a,n));case 0:return y(r.a)}}function pr(r,n,t){for(var e=n.length,a=Array(e),u=0;u<e;u++){var i=h(r,n[u]);if(!j(i))return xn(b(Sn,u,i.a));a[u]=i.a}return y(t(a))}function $r(r){return Array.isArray(r)||"undefined"!=typeof FileList&&r instanceof FileList}function hr(n){return b(it,n.length,function(r){return n[r]})}function g(r,n){return xn(b(Bn,"Expecting "+r,n))}function gr(r,n){if(r===n)return!0;if(r.$!==n.$)return!1;switch(r.$){case 0:case 1:return r.a===n.a;case 2:return r.b===n.b;case 5:return r.c===n.c;case 3:case 4:case 8:return gr(r.b,n.b);case 6:return r.d===n.d&&gr(r.b,n.b);case 7:return r.e===n.e&&gr(r.b,n.b);case 9:return r.f===n.f&&mr(r.g,n.g);case 10:return r.h===n.h&&gr(r.b,n.b);case 11:return mr(r.g,n.g)}}function mr(r,n){var t=r.length;if(t!==n.length)return!1;for(var e=0;e<t;e++)if(!gr(r[e],n[e]))return!1;return!0}function kr(r){return r}var wr=n(function(r,n,t){return"toJSON"===r&&"function"==typeof n||(t[r]=n),t});function yr(r){return{$:0,a:r}}var Ar=a(function(r,n){return{$:3,b:r,d:n}}),jr=0;function Cr(r){r={$:0,e:jr++,f:r,g:null,h:[]};return Nr(r),r}function qr(n){return{$:2,b:function(r){r({$:0,a:Cr(n)})},c:null}}function _r(r,n){r.h.push(n),Nr(r)}var Tr=!1,Er=[];function Nr(r){if(Er.push(r),!Tr){for(Tr=!0;r=Er.shift();)(n=>{for(;n.f;){var r=n.f.$;if(0===r||1===r){for(;n.g&&n.g.$!==r;)n.g=n.g.i;if(!n.g)return;n.f=n.g.b(n.f.a),n.g=n.g.i}else{if(2===r)return n.f.c=n.f.b(function(r){n.f=r,Nr(n)});if(5===r){if(0===n.h.length)return;n.f=n.f.b(n.h.shift())}else n.g={$:3===r?0:1,b:n.f.b,i:n.g},n.f=n.f.d}}})(r);Tr=!1}}function xr(r,n,t,e,a,u){var r=b(dr,r,n?n.flags:void 0),i=(j(r)||p(2),{}),n=t(r.a),c=n.a,o=u(f,c),t=((r,n)=>{var t,e;for(e in m){var a=m[e];a.a&&((t=t||{})[e]=a.a(e,n)),r[e]=((r,n)=>{var e={g:n,h:void 0},a=r.c,u=r.d,i=r.e,c=r.f;function o(t){return b(Ar,o,{$:5,b:function(r){var n=r.a;return 0===r.$?s(u,e,n,t):i&&c?l(a,e,n.i,n.j,t):s(a,e,i?n.i:n.j,t)}})}return e.h=Cr(b(Ar,o,r.b))})(a,n)}return t})(i,f);function f(r,n){r=b(e,r,c);o(c=r.a,n),Ir(i,r.b,a(c))}return Ir(i,n.b,a(c)),t?{ports:t}:{}}var m={},Br=a(function(n,t){return{$:2,b:function(r){n.g(t),r({$:0,a:J})},c:null}});function Lr(n){return function(r){return{$:1,k:n,l:r}}}var Sr=[],Or=!1;function Ir(r,n,t){if(Sr.push({p:r,q:n,r:t}),!Or){Or=!0;for(var e;e=Sr.shift();)((r,n,t)=>{var e,a={};for(e in Fr(!0,n,a,null),Fr(!1,t,a,null),r)_r(r[e],{$:"fx",a:a[e]||{i:v,j:v}})})(e.p,e.q,e.r);Or=!1}}function Fr(r,n,t,e){switch(n.$){case 1:var a=n.k,u=((r,n,t,e)=>{function a(r){for(var n=t;n;n=n.t)r=n.s(r);return r}return b(r?m[n].e:m[n].f,a,e)})(r,a,e,n.l);return void(t[a]=((r,n,t)=>(t=t||{i:v,j:v},r?t.i={$:1,a:n,b:t.i}:t.j={$:1,a:n,b:t.j},t))(r,u,t[a]));case 2:for(var i=n.m;i.b;i=i.b)Fr(r,i.a,t,e);return;case 3:Fr(r,n.o,t,{s:n.n,t:e})}}function Zr(r){m[r]&&p(3)}var Dr=a(function(r,n){return n});function Rr(r){var t,i=[],c=m[r].u,o=(t=0,{$:2,b:function(r){var n=setTimeout(function(){r({$:0,a:J})},t);return function(){clearTimeout(n)}},c:null});return m[r].b=o,m[r].c=n(function(r,n,t){for(;n.b;n=n.b)for(var e=i,a=c(n.a),u=0;u<e.length;u++)e[u](a);return o}),{subscribe:function(r){i.push(r)},unsubscribe:function(r){(r=(i=i.slice()).indexOf(r))<0||i.splice(r,1)}}}var zr,Gr=a(function(n,t){return function(r){return n(t(r))}});function Mr(r,e){var a=v,u=m[r].u,i={$:0,a:null};return m[r].b=i,m[r].c=n(function(r,n,t){return a=n,i}),{send:function(r){j(r=b(dr,u,r))||p(4);for(var n=r.a,t=a;t.b;t=t.b)e(t.a(n))}}}var Pr="undefined"!=typeof document?document:{};function Ur(r){return{$:0,a:r}}var Hr,o=a(function(u,i){return a(function(r,n){for(var t=[],e=0;n.b;n=n.b){var a=n.a;e+=a.b||0,t.push(a)}return e+=t.length,{$:1,c:i,d:nn(r),e:t,f:u,b:e}})})(void 0),Jr=(a(function(u,i){return a(function(r,n){for(var t=[],e=0;n.b;n=n.b){var a=n.a;e+=a.b.b||0,t.push(a)}return e+=t.length,{$:2,c:i,d:nn(r),e:t,f:u,b:e}})})(void 0),a(function(r,n){return{$:5,l:[r,n],m:function(){return r(n)},k:void 0}})),Wr=n(function(r,n,t){return{$:5,l:[r,n,t],m:function(){return b(r,n,t)},k:void 0}}),Vr=a(function(r,n){return{$:"a0",n:r,o:n}}),Yr=a(function(r,n){return{$:"a2",n:r,o:n}}),Kr=a(function(r,n){return{$:"a3",n:r,o:n}}),Qr=/(^|:)script$/i,Xr=/^(on|formAction$)/i,rn=/^[\0-\x20\s]*(j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:|d\s*a\s*t\s*a\s*:\s*t\s*e\s*x\s*t\s*\/\s*h\s*t\s*m\s*l\s*(,|;))/i;function nn(r){for(var n={};r.b;r=r.b){var t,e=r.a,a=e.$,u=e.n,e=e.o;"a2"===a?"className"===u?tn(n,u,e):n[u]=e:(t=n[a]||(n[a]={}),"a3"===a&&"class"===u?tn(t,u,e):t[u]=e)}return n}function tn(r,n,t){var e=r[n];r[n]=e?e+" "+t:t}function k(r,n){var t=r.$;if(5===t)return k(r.k||(r.k=r.m()),n);if(0===t)return Pr.createTextNode(r.a);if(4===t){for(var e=r.k,a=r.j;4===e.$;)"object"!=typeof a?a=[a,e.j]:a.push(e.j),e=e.k;var u={j:a,p:n};(i=k(e,u)).elm_event_node_ref=u}else if(3===t)en(i=r.h(r.g),n,r.d);else{var i=r.f?Pr.createElementNS(r.f,r.c):Pr.createElement(r.c);zr&&"a"==r.c&&i.addEventListener("click",zr(i)),en(i,n,r.d);for(var c=r.e,o=0;o<c.length;o++)i.appendChild(k(1===t?c[o]:c[o].b,n))}return i}function en(r,n,t){for(var e in t){var a=t[e];"a1"===e?((r,n)=>{var t,e=r.style;for(t in n)e[t]=n[t]})(r,a):"a0"===e?((r,n,t)=>{var e,a=r.elmFs||(r.elmFs={});for(e in t){var u=t[e],i=a[e];if(u){if(i){if(i.q.$===u.$){i.q=u;continue}r.removeEventListener(e,i)}i=((o,r)=>{function f(r){var n=f.q,t=h(n.a,r);if(j(t)){for(var e,n=ft(n),t=t.a,a=n?n<3?t.a:t.K:t,u=1==n?t.b:3==n&&t.aG,i=(u&&r.stopPropagation(),(2==n?t.b:3==n&&t.aD)&&r.preventDefault(),o);e=i.j;){if("function"==typeof e)a=e(a);else for(var c=e.length;c--;)a=e[c](a);i=i.p}i(a,u)}}return f.q=r,f})(n,u),r.addEventListener(e,i,Hr&&{passive:ft(u)<2}),a[e]=i}else r.removeEventListener(e,i),a[e]=void 0}})(r,n,a):"a3"===e?((r,n)=>{for(var t in n){var e=n[t];void 0!==e?r.setAttribute(t,e):r.removeAttribute(t)}})(r,a):"a4"===e?((r,n)=>{for(var t in n){var e=n[t],a=e.f,e=e.o;void 0!==e?r.setAttributeNS(a,t,e):r.removeAttributeNS(a,t)}})(r,a):("value"!==e&&"checked"!==e||r[e]!==a)&&(r[e]=a)}}try{window.addEventListener("t",null,Object.defineProperty({},"passive",{get:function(){Hr=!0}}))}catch(r){}function an(r,n){var t=[];return N(r,n,t,0),t}function E(r,n,t,e){n={$:n,r:t,s:e,t:void 0,u:void 0};return r.push(n),n}function N(r,n,t,e){if(r!==n){var a=r.$,u=n.$;if(a!==u){if(1!==a||2!==u)return void E(t,0,e,n);n=(r=>{for(var n=r.e,t=n.length,e=Array(t),a=0;a<t;a++)e[a]=n[a].b;return{$:1,c:r.c,d:r.d,e:e,f:r.f,b:r.b}})(n),u=1}switch(u){case 5:for(var i=r.l,c=n.l,o=i.length,f=o===c.length;f&&o--;)f=i[o]===c[o];if(f)return void(n.k=r.k);n.k=n.m();var s=[];return N(r.k,n.k,s,0),void(0<s.length&&E(t,1,e,s));case 4:for(var b=r.j,l=n.j,v=!1,d=r.k;4===d.$;)v=!0,"object"!=typeof b?b=[b,d.j]:b.push(d.j),d=d.k;for(var p=n.k;4===p.$;)v=!0,"object"!=typeof l?l=[l,p.j]:l.push(p.j),p=p.k;return v&&b.length!==l.length?void E(t,0,e,n):((v?((r,n)=>{for(var t=0;t<r.length;t++)if(r[t]!==n[t])return;return 1})(b,l):b===l)||E(t,2,e,l),void N(d,p,t,e+1));case 0:return void(r.a!==n.a&&E(t,3,e,n.a));case 1:return void un(r,n,t,e,on);case 2:return void un(r,n,t,e,fn);case 3:if(r.h!==n.h)return void E(t,0,e,n);s=cn(r.d,n.d),s=(s&&E(t,4,e,s),n.i(r.g,n.g));s&&E(t,5,e,s)}}}function un(r,n,t,e,a){var u;r.c!==n.c||r.f!==n.f?E(t,0,e,n):((u=cn(r.d,n.d))&&E(t,4,e,u),a(r,n,t,e))}function cn(r,n,t){var e,a,u,i,c;for(a in r)"a1"===a||"a0"===a||"a3"===a||"a4"===a?(u=cn(r[a],n[a]||{},a))&&((e=e||{})[a]=u):a in n?(u=r[a])===(i=n[a])&&"value"!==a&&"checked"!==a||"a0"===t&&((r,n)=>r.$==n.$&&gr(r.a,n.a))(u,i)||((e=e||{})[a]=i):(e=e||{})[a]=t?"a1"===t?"":"a0"===t||"a3"===t?void 0:{f:r[a].f,o:void 0}:"string"==typeof r[a]?"":null;for(c in n)c in r||((e=e||{})[c]=n[c]);return e}function on(r,n,t,e){var a=r.e,u=n.e,r=a.length,n=u.length;n<r?E(t,6,e,{v:n,i:r-n}):r<n&&E(t,7,e,{v:r,e:u});for(var i=r<n?r:n,c=0;c<i;c++){var o=a[c];N(o,u[c],t,++e),e+=o.b||0}}function fn(r,n,t,e){for(var a=[],u={},i=[],c=r.e,o=n.e,f=c.length,s=o.length,b=0,l=0,v=e;b<f&&l<s;){var d=c[b],p=o[l],$=d.a,h=p.a,g=d.b,m=p.b,k=void 0,w=void 0;if($===h)N(g,m,a,++v),v+=g.b||0,b++,l++;else{var y,A,j,C,q=c[b+1],_=o[l+1];if(q&&(A=q.b,w=h===(y=q.a)),_&&(C=_.b,k=$===(j=_.a)),k&&w)N(g,C,a,++v),bn(u,a,$,m,l,i),v+=g.b||0,ln(u,a,$,A,++v),v+=A.b||0,b+=2,l+=2;else if(k)v++,bn(u,a,h,m,l,i),N(g,C,a,v),v+=g.b||0,b+=1,l+=2;else if(w)ln(u,a,$,g,++v),v+=g.b||0,N(A,m,a,++v),v+=A.b||0,b+=2,l+=1;else{if(!q||y!==j)break;ln(u,a,$,g,++v),bn(u,a,h,m,l,i),v+=g.b||0,N(A,C,a,++v),v+=A.b||0,b+=2,l+=2}}}for(;b<f;){g=(d=c[b]).b;ln(u,a,d.a,g,++v),v+=g.b||0,b++}for(;l<s;){var T=T||[];bn(u,a,(p=o[l]).a,p.b,void 0,T),l++}(0<a.length||0<i.length||T)&&E(t,8,e,{w:a,x:i,y:T})}var sn="_elmW6BL";function bn(r,n,t,e,a,u){var i,c=r[t];c?1===c.c?(u.push({r:a,A:c}),c.c=2,N(c.z,e,i=[],c.r),c.r=a,c.s.s={w:i,A:c}):bn(r,n,t+sn,e,a,u):(u.push({r:a,A:c={c:0,z:e,r:a,s:void 0}}),r[t]=c)}function ln(r,n,t,e,a){var u,i=r[t];i?0===i.c?(i.c=2,N(e,i.z,u=[],a),E(n,9,a,{w:u,A:i})):ln(r,n,t+sn,e,a):(u=E(n,9,a,void 0),r[t]={c:1,z:e,r:a,s:u})}function vn(r,n,t,e){!function r(n,t,e,a,u,i,c){var o=e[a];var f=o.r;for(;f===u;){var s,b=o.$;if(1===b?vn(n,t.k,o.s,c):8===b?(o.t=n,o.u=c,0<(s=o.s.w).length&&r(n,t,s,0,u,i,c)):9===b?(o.t=n,o.u=c,(b=o.s)&&(b.A.s=n,0<(s=b.w).length)&&r(n,t,s,0,u,i,c)):(o.t=n,o.u=c),!(o=e[++a])||(f=o.r)>i)return a}var l=t.$;if(4===l){for(var v=t.k;4===v.$;)v=v.k;return r(n,v,e,a,u+1,i,n.elm_event_node_ref)}var d=t.e;var p=n.childNodes;for(var $=0;$<d.length;$++){var h=1===l?d[$]:d[$].b,g=++u+(h.b||0);if(u<=f&&f<=g&&(a=r(p[$],h,e,a,u,g,c),!(o=e[a])||(f=o.r)>i))return a;u=g}return a}(r,n,t,0,0,n.b,e)}function dn(r,n,t,e){return 0===t.length?r:(vn(r,n,t,e),pn(r,t))}function pn(r,n){for(var t=0;t<n.length;t++){var e=n[t],a=e.t,e=((r,n)=>{switch(n.$){case 0:return((r,n,t)=>{var e=r.parentNode;return(n=k(n,t)).elm_event_node_ref||(n.elm_event_node_ref=r.elm_event_node_ref),e&&n!==r&&e.replaceChild(n,r),n})(r,n.s,n.u);case 4:return en(r,n.u,n.s),r;case 3:return r.replaceData(0,r.length,n.s),r;case 1:return pn(r,n.s);case 2:return r.elm_event_node_ref?r.elm_event_node_ref.j=n.s:r.elm_event_node_ref={j:n.s,p:n.u},r;case 6:for(var t=n.s,e=0;e<t.i;e++)r.removeChild(r.childNodes[t.v]);return r;case 7:for(var a=(t=n.s).e,e=t.v,u=r.childNodes[e];e<a.length;e++)r.insertBefore(k(a[e],n.u),u);return r;case 9:var i;return(t=n.s)?(void 0!==(i=t.A).r&&r.parentNode.removeChild(r),i.s=pn(r,t.w)):r.parentNode.removeChild(r),r;case 8:return((r,n)=>{for(var t=n.s,e=((r,n)=>{if(r){for(var t=Pr.createDocumentFragment(),e=0;e<r.length;e++){var a=r[e].A;t.appendChild(2===a.c?a.s:k(a.z,n.u))}return t}})(t.y,n),a=(r=pn(r,t.w),t.x),u=0;u<a.length;u++){var i=a[u],c=i.A,c=2===c.c?c.s:k(c.z,n.u);r.insertBefore(c,r.childNodes[i.r])}return e&&r.appendChild(e),r})(r,n);case 5:return n.s(r);default:p(10)}})(a,e);a===r&&(r=e)}return r}function $n(r){if(3===r.nodeType)return{$:0,a:r.textContent};if(1!==r.nodeType)return{$:0,a:""};for(var n=v,t=r.attributes,e=t.length;e--;)var a=t[e],n={$:1,a:b(Kr,a.name,a.value),b:n};for(var u=r.tagName.toLowerCase(),i=v,c=r.childNodes,e=c.length;e--;)i={$:1,a:$n(c[e]),b:i};return s(o,u,n,i)}var hn=t(function(n,r,t,i){return xr(r,i,n.bV,n.cp,n.ck,function(t,r){var e=n.cq,a=i.node,u=$n(a);return mn(r,function(r){var r=e(r),n=an(u,r);a=dn(a,u,n,t),u=r})})}),gn="undefined"!=typeof requestAnimationFrame?requestAnimationFrame:function(r){return setTimeout(r,1e3/60)};function mn(t,e){e(t);var a=0;function u(){a=1===a?0:(gn(u),e(t),1)}return function(r,n){t=r,n?(e(t),2===a&&(a=1)):(0===a&&gn(u),a=2)}}function kn(r){return{$:4,a:r}}function wn(r){return(r=Mn(r))<=57&&48<=r}function yn(r){return r}function An(r){return{$:5,a:r}}function jn(r){return{$:3,a:r}}function Cn(r){return{$:4,a:r}}function qn(r){return b(oe,r,"")}function _n(r){return" "<=r&&r<="~"}function Tn(r){return{$:0,a:r}}var w=G,En=n(function(r,n,t){for(;;){if(-2===t.$)return n;var e=t.d,a=r,u=s(r,t.b,t.c,s(En,r,n,t.e));r=a,n=u,t=e}}),Nn=function(r){return s(En,n(function(r,n,t){return b(w,{a:r,b:n},t)}),v,r)},xn=function(r){return{$:1,a:r}},Bn=a(function(r,n){return{$:3,a:r,b:n}}),Ln=a(function(r,n){return{$:0,a:r,b:n}}),Sn=a(function(r,n){return{$:1,a:r,b:n}}),y=function(r){return{$:0,a:r}},On=function(r){return{$:2,a:r}},In=function(r){return{$:0,a:r}},Fn={$:1},Zn=ar,A=function(r){return r+""},Dn=a(function(r,n){return b(tr,r,M(n))}),Rn=n(function(r,n,t){for(;;){if(!t.b)return n;var e=t.b,a=r,u=b(r,t.a,n);r=a,n=u,t=e}}),zn=n(function(r,n,t){for(;;){if(1<=i(r,n))return t;var e=r,a=n-1,u=b(w,n,t);r=e,n=a,t=u}}),Gn=a(function(r,n){return s(zn,r,n,v)}),Mn=function(r){var n=r.charCodeAt(0);return n<55296||56319<n?n:1024*(n-55296)+r.charCodeAt(1)-56320+65536},Pn=function(r){return s(Rn,w,v,r)},Un=t(function(r,n,t,e){return{$:0,a:r,b:n,c:t,d:e}}),Hn=[],Jn=V,Wn=a(function(r,n){return K(n)/K(r)}),Vn=Jn(b(Wn,2,32)),Yn=l(Un,0,Vn,Hn,Hn),Kn=P,Qn=Y,Xn=function(r){return r.length},rt=a(function(r,n){return 0<i(r,n)?r:n}),nt=U,tt=a(function(r,n){for(;;){var t=b(nt,32,r),e=t.b,t=b(w,{$:0,a:t.a},n);if(!e.b)return Pn(t);r=e,n=t}}),et=a(function(r,n){for(;;){var t=Jn(n/32);if(1===t)return b(nt,32,r).a;r=b(tt,r,v),n=t}}),at=a(function(r,n){var t,e;return n.g?(e=Qn(b(Wn,32,(t=32*n.g)-1)),r=r?Pn(n.j):n.j,r=b(et,r,n.g),l(Un,Xn(n.i)+t,b(rt,5,e*Vn),r,n.i)):l(Un,Xn(n.i),Vn,Hn,n.i)}),ut=D(function(r,n,t,e,a){for(;;){if(n<0)return b(at,!1,{j:e,g:t/32|0,i:a});var u={$:1,a:s(Kn,32,n,r)};r=r,n=n-32,t=t,e=b(w,u,e),a=a}}),it=a(function(r,n){var t;return 0<r?R(ut,n,r-(t=r%32)-32,r,v,s(Kn,t,r-t,n)):Yn}),j=function(r){return!r.$},ct=br,ot=lr,e=function(r){return{$:0,a:r}},ft=function(r){switch(r.$){case 0:return 0;case 1:return 1;case 2:return 2;default:return 3}},C=function(r){return r.length},st=er,bt=a(function(r,n){return r<1?n:s(st,r,C(n),n)}),q=a(function(r,n){return r<1?"":s(st,0,r,n)}),lt=function(r){for(var n=0,t=r.charCodeAt(0),e=43==t||45==t?1:0,a=e;a<r.length;++a){var u=r.charCodeAt(a);if(u<48||57<u)return Fn;n=10*n+u-48}return a==e?Fn:In(45==t?-n:n)},vt=ur,dt=yr,G=dt(0),pt=t(function(r,n,t,e){var a,u,i,c;return e.b?(a=e.a,(e=e.b).b?(u=e.a,(e=e.b).b?(i=e.a,(e=e.b).b?(c=e.b,b(r,a,b(r,u,b(r,i,b(r,e.a,500<t?s(Rn,r,n,Pn(c)):l(pt,r,n,t+1,c)))))):b(r,a,b(r,u,b(r,i,n)))):b(r,a,b(r,u,n))):b(r,a,n)):n}),$t=n(function(r,n,t){return l(pt,r,n,0,t)}),ht=a(function(t,r){return s($t,a(function(r,n){return b(w,t(r),n)}),v,r)}),gt=Ar,mt=a(function(n,r){return b(gt,function(r){return dt(n(r))},r)}),kt=n(function(t,r,e){return b(gt,function(n){return b(gt,function(r){return dt(b(t,n,r))},e)},r)}),wt=Br,yt=a(function(r,n){return qr(b(gt,wt(r),n))}),ar=n(function(r,n,t){return b(mt,function(r){return 0},(r=b(ht,yt(r),n),s($t,kt(w),dt(v),r)))}),V=(m.Task={b:G,c:ar,d:n(function(r,n,t){return dt(0)}),e:a(function(r,n){return b(mt,r,n)}),f:void 0},Lr("Task"),hn),At={$:0},jt={$:1},_={$:0},Ct={q:0,p:""},qt={O:0,am:Ct,bS:b(rt,0,(P={bS:20,bZ:32}).bS),bZ:b(rt,0,P.bZ),c:Ct,r:_,Z:v},_t=dr,u=fr,Tt=a(function(r,n){return{a:r,b:n}}),T=or,Et=function(r){return{$:2,m:r}}(v),Nt=cr,xt=(Y=Nt,Zr(U="response"),m[U]={f:Gr,u:Y,a:Mr},Lr(U)),Bt=kr,Lt=function(r){return s(Rn,a(function(r,n){return s(wr,r.a,r.b,n)}),{},r)},St=((r,n)=>(Zr(r),m[r]={e:Dr,u:n,a:Rr},Lr(r)))("request",yn),Ot=kr,It={$:4},x={$:0},Ft={$:2},Zt=t(function(r,n,t,e){return{$:3,a:r,b:n,c:t,d:e}}),Dt=a(function(r,n){return{$:3,a:r,b:n}}),Rt={$:2},zt={$:0},Gt=a(function(r,n){return{$:6,a:r,b:n}}),Mt={$:1},Pt=sr,Ut=function(r){return{$:1,a:r}},Ht=ir,Jt=b(Pt,function(r){switch(r){case"ready":return e(zt);case"unsupported":return e(Mt);case"terminalError":return e(Rt);case"paste":return b(ct,Cn,b(u,"text",T));case"columns":return b(ct,An,b(u,"columns",Ht));case"keys":return b(ct,jn,b(u,"text",T));case"reply":return s(ot,Gt,b(u,"id",Ht),Nt);default:return Ut("Unknown browser event")}},b(u,"kind",T)),Wt=a(function(r,n){return{a:$(r,{B:qt,k:{$:5,a:n}}),b:Ft}}),Vt=a(function(r,n){return{$:2,a:r,b:n}}),Yt=n(function(r,n,t){return i(t,r)<0?r:0<i(t,n)?n:t}),Kt=function(r){return d(r.trim().split(/\s+/g))},Qt=rr,Xt={$:2},re={$:4},ne=a(function(r,n){return r<0||-1<i(r,C(n.p))?n:{q:r,p:c(b(q,r,n.p),b(bt,r+1,n.p))}}),te=a(function(r,n){for(;;){if(r<=0)return n;if(!n.b)return n;r=r-1,n=n.b}}),ee=a(function(r,n){var t,r=n.O+r;return r<0?n:r?(t=b(te,r-1,n.Z)).b?$(n,{O:r,am:n.O?n.am:n.c,c:t.a}):n:$(n,{O:0,c:n.am})}),ae=a(function(r,n){for(;;){if(!n.b)return!1;var t=n.b;if(r(n.a))return!0;r=r,n=t}}),ue=a(function(n,r){return b(ae,function(r){return f(r,n)},r)}),ie=a(function(r,n){return $(n,{q:s(Yt,0,C(n.p),r)})}),ce=a(function(r,n){var t=n.c;switch(r){case"A":return b(ee,1,n);case"B":return b(ee,-1,n);case"C":return $(n,{c:b(ie,t.q+1,t)});case"D":return $(n,{c:b(ie,t.q-1,t)});case"3~":return $(n,{c:b(ne,t.q,t)});default:return b(ue,r,d(["H","1~","7~"]))?$(n,{c:b(ie,0,t)}):b(ue,r,d(["F","4~","8~"]))?$(n,{c:b(ie,C(t.p),t)}):n}}),oe=Q,fe=a(function(r,n){return{q:n.q+C(r),p:c(b(q,n.q,n.p),c(r,b(bt,n.q,n.p)))}}),se={$:1},be=n(function(r,n,t){for(;;){if(r<=0)return t;if(!n.b)return t;var e=n.a;r=r-1,n=n.b,t=b(w,e,t)}}),le=a(function(r,n){return Pn(s(be,r,n,v))}),ve=n(function(r,n,t){if(0<n){var e,a,u,i,c,o={a:n,b:t};r:for(;;){n:for(;;){if(!o.b.b)return t;if(!o.b.b.b){if(1===o.a)break r;break}switch(o.a){case 1:break r;case 2:var f=o.b;return d([f.a,f.b.a]);case 3:if(o.b.b.b.b)return d([(f=o.b).a,(e=f.b).a,e.b.a]);break n;default:if(o.b.b.b.b&&o.b.b.b.b.b)return c=(i=(u=(a=(e=o.b).b).b).b).b,b(w,e.a,b(w,a.a,b(w,u.a,b(w,i.a,1e3<r?b(le,n-4,c):s(ve,r+1,n-4,c)))));break n}}return t}return d([o.b.a])}return v}),de=a(function(r,n){return s(ve,0,r,n)}),pe=n(function(r,n,t){var e=n.c.p,a=""===e?n.Z:b(w,{q:C(e),p:e},n.Z);return{a:$(n,{O:0,am:Ct,c:Ct,r:"\r"===r?se:_,Z:b(de,n.bS,a)}),b:b(w,e,t)}}),$e=n(function(r,n,t){return"\r"===r||"\n"===r?s(pe,r,n,t):""===r||"\b"===r?{a:$(n,{c:b(ne,n.c.q-1,n.c)}),b:t}:_n(r)&&i(C(n.c.p),n.bZ)<0?{a:$(n,{c:b(fe,qn(r),n.c)}),b:t}:{a:n,b:t}}),he=a(function(r,n){var t=n.a,e=n.b;if(""===r)return{a:$(t,{r:Xt}),b:e};var a=t.r;switch(a.$){case 0:return s($e,r,t,e);case 1:return"\n"===r?{a:$(t,{r:_}),b:e}:s($e,r,$(t,{r:_}),e);case 2:return"["===r||"O"===r?{a:$(t,{r:{$:3,a:""}}),b:e}:{a:$(t,{r:_}),b:e};case 3:var u=a.a;return r<"@"||"~"<r?C(u)<8?{a:$(t,{r:{$:3,a:c(u,qn(r))}}),b:e}:{a:$(t,{r:re}),b:e}:{a:b(ce,c(u,qn(r)),$(t,{r:_})),b:e};default:return r<"@"||"~"<r?{a:t,b:e}:{a:$(t,{r:_}),b:e}}}),ge=a(function(r,n){n=s(Qt,he,{a:n,b:v},r);return{a:n.a,b:Pn(n.b)}}),me=a(function(r,n){return{$:1,a:r,b:n}}),ke={$:0},we=a(function(r,n){var t=lt(r);return t.$||(t=t.a)<1||1e6<t||7<C(r)||!b(Zn,wn,r)?b(Wt,n,"Enter a whole number from 1 to 1,000,000."):{a:$(n,{am:A(t),B:qt,T:n.T+1,k:b(Vt,t,ke)}),b:b(me,n.T+1,t)}}),ye=a(function(r,n){var t,r=b(ge,b(q,128,r),n.B),e=r.a,r=r.b;return r.b?r.b.b?b(Wt,n,"Submit one count at a time."):(t=(r=b(we,(r=>{var n=Kt(r);r:for(;;){if(!n.b)break;if(n.b.b){if("./pi"!==n.a||n.b.b.b)break;return n.b.a}switch(n.a){case"./pi":return"100";case"reset":return"50";default:break r}}return r})(r.a),n)).b,{a:$(r.a,{B:e}),b:t}):{a:$(n,{B:e}),b:x}}),Ae=X,je=a(function(r,n){var t=n.bZ-C(n.c.p);return $(n,{c:b(fe,b(q,t,b(Ae,_n,r)),n.c),r:_})}),Ce=n(function(r,n,t){return{$:1,a:r,b:n,c:t}}),qe={$:2},_e=vr,Te={$:3},Ee={$:4},Ne=a(function(r,n){return{$:2,a:r,b:n}}),xe=a(function(r,n){return{$:1,a:r,b:n}}),Be=b(Pt,function(r){switch(r){case"split":return Le(xe);case"root":return Le(Ne);case"divide":return e(Te);case"format":return e(Ee);default:return Ut("Unknown phase")}},b(u,"stage",T));function Le(t){return b(Pt,function(r){var n=r.a,r=r.b;return 0<n&&i(n,r)<1?e(b(t,n,r)):Ut("Invalid progress")},s(ot,Tt,b(u,"current",Ht),b(u,"total",Ht)))}function Se(n){function r(r){return b(De,d([b(B,"data-n",A(r)),b(B,"aria-pressed",f(n.am,A(r))?"true":"false"),Ue(Ze(A(r)))]),d([F(I(r))]))}var t,e;return b(S,d([O("controls")]),d([b(ka,d([Ea(Ze(n.am)),b(B,"novalidate","")]),d([b(ya,d([ma("count")]),d([F("Decimal places")])),b(S,d([L("row")]),d([b(wa,d([O("count"),Fa("number"),b(B,"min","1"),b(B,"max","1000000"),xa(!0),Za(n.am),b(B,"inputmode","numeric"),qa(ha)]),v),2===n.k.$?b(De,d([O("stop"),Fa("button"),Ue($a)]),d([F("Cancel")])):b(De,d([O("run"),Fa("submit")]),d([F("Compute ↵")]))]))])),b(S,d([L("presets"),b(B,"aria-label","Calculate a preset")]),b(ht,r,d([50,1e3,1e4,1e5,1e6]))),2!==(e=n.k).$||(t=e.b,e.a<1e5)?F(""):Na(t),n.aI?b(S,d([O("console")]),d([b(S,d([L("row")]),d([b(ea,d([L("tag")]),d([F("Ghostty")])),b(ea,d([L("tag")]),d([F("Wasm + BigInt")]))])),s(We,"pi-terminal",d([O("tty"),b(ra,"screen",Oa(n))]),v),b(Xe,d([L("hint")]),d([F("Type a count or "),b(ga,v,d([F("./pi 250")])),F(" and press Enter. Use reset to start over.")]))])):b(Xe,d([L("hint")]),d([F("Terminal unavailable. Enter a count above.")])),b(Ia,d([L("hint")]),d([F("1 to 1,000,000 places in this tab. Use the native CLI for larger counts.")]))]))}var Oe=b(Pt,function(r){switch(r){case"progress":return b(ct,Tn,b(u,"progress",Be));case"result":return l(_e,Ce,b(u,"digits",T),b(u,"terms",Ht),b(u,"merges",Ht));case"error":return e(qe);case"copied":return e({$:3,a:2});case"selected":return e({$:3,a:3});case"copyError":return e({$:3,a:4});default:return Ut("Unknown reply")}},b(u,"type",T)),Ie=a(function(r,n){switch(r.$){case 0:return f(n.k,At)?b(we,"50",n):{a:n,b:x};case 1:return{a:$(n,{k:jt}),b:Ft};case 2:return{a:$(n,{aI:!1}),b:x};case 4:return{a:$(n,{B:b(je,b(q,128,r.a),n.B)}),b:x};case 5:return{a:$(n,{aw:s(Yt,16,400,r.a)}),b:x};case 3:return b(ye,b(q,80,r.a),n);default:var t=r.b;if(f(r.a,n.T)){var e,a={a:n.k,b:b(_t,Oe,t)};r:for(;;){n:for(;;)switch(a.a.$){case 2:if(a.b.$)break r;switch(a.b.a.$){case 0:return{a:$(n,{k:b(Vt,u=a.a.a,a.b.a.a)}),b:x};case 1:var u=a.a.a,i=a.b.a,c=i.a,o=i.b,i=i.c;return f(c,b(q,u+2,n.aq))?f(o,Qn(u/14.181647462725477)+1)&&f(i,o-1)?{a:$(n,{k:l(Zt,u,c,o,0)}),b:x}:b(Wt,n,"Invalid series counts."):b(Wt,n,"Reference mismatch. The calculation failed verification.");case 2:return b(Wt,n,"Calculation failed. Try a smaller count.");default:break r}case 3:if(1===a.a.d)return a.b.$||3!==a.b.a.$?(e=a.a,{a:$(n,{k:l(Zt,u=e.a,c=e.b,o=e.c,4)}),b:x}):(e=a.a,{a:$(n,{k:l(Zt,u=e.a,c=e.b,o=e.c,a.b.a.a)}),b:x});break n;default:break n}return{a:n,b:x}}return b(Wt,n,"Invalid worker reply.")}return{a:n,b:x}}}),Fe=a(function(r,n){switch(r.$){case 4:var t=b(_t,Jt,r.a);return t.$?b(Wt,n,"Invalid browser event."):b(Ie,t.a,n);case 0:return{a:$(n,{am:r.a}),b:x};case 1:return b(we,r.a,n);case 2:return 2===n.k.$?{a:$(n,{B:qt,k:It}),b:Ft}:{a:n,b:x};default:var e,t=n.k;return 3!==t.$||(e=t.b,1===t.d)?{a:n,b:x}:{a:$(n,{k:l(Zt,t.a,e,t.c,1)}),b:b(Dt,n.T,e)}}}),br=a(function(r,n){var t=a(function(r,n){return St(Lt(b(w,{a:"action",b:Ot(r)},n)))}),r=b(Fe,r,n),e=r.b;return{a:r.a,b:(()=>{switch(e.$){case 0:return Et;case 1:var r=e.a,n=e.b;return b(t,"compute",d([{a:"id",b:Bt(r)},{a:"n",b:Bt(n)}]));case 2:return b(t,"cancel",v);default:r=e.a,n=e.b;return b(t,"copy",d([{a:"id",b:Bt(r)},{a:"digits",b:Ot(n)}]))}})()}}),Ze=function(r){return{$:1,a:r}},B=a(function(r,n){return b(Kr,(r=>Xr.test(r)?"data-"+r:r)(r),(r=>rn.test(r)?"":r)(n))}),De=o("button"),L=(lr=a(function(r,n){return b(Yr,r,Ot(n))}))("className"),S=o("div"),Re=kr,ze=(er=a(function(r,n){return b(Yr,r,Re(n))}))("hidden"),O=lr("id"),Ge=Wr,Me=Vr,Pe=a(function(r,n){return b(Me,r,{$:0,a:n})}),Ue=function(r){return b(Pe,"click",e(r))},He=o("b"),Je=a(function(r,n){return i(r,n)<0?r:n}),We=function(r){return o((r=>Qr.test(r)?"p":r)(r))},Ve=W,Ye=n(function(r,n,t){return 0<r?s(Ye,r>>1,c(n,n),1&r?c(t,n):t):t}),Ke=a(function(r,n){return s(Ye,r,n,"")}),Qe=n(function(r,n,t){return c(b(Ke,r-C(t),qn(n)),t)}),I=function(r){return r<1e3?A(r):I(r/1e3|0)+(","+s(Qe,3,"0",A(b(Ve,1e3,r))))},Xe=o("p"),ra=a(function(r,n){return b(Yr,(r=>"innerHTML"==r||"outerHTML"==r||"formAction"==r||"__proto__"==r?"data-"+r:r)(r),(r=>"string"==typeof r&&rn.test(r)||Array.isArray(r)&&rn.test(""+r)?"":r)(n))}),na=a(function(r,n){return r<1?"":s(st,-r,C(n),n)}),ta=o("section"),ea=o("span"),aa=o("strong"),F=Ur,ua=nr,ia=a(function(r,n){var t=3===n.$?(t=n.b,{a:b(na,b(Je,n=n.a,50),t),b:"Places "+I(b(rt,1,n-49))+(" – "+I(n))}):{a:s(st,2,52,r),b:"First 50 places"},n=t.a,r=t.b;return b(ta,d([L("plot")]),d([b(S,d([L("row")]),d([b(aa,d([L("tag")]),d([F("02 / Digit path")])),b(ea,d([O("range")]),d([F(r)]))])),s(We,"pi-path",d([O("drawing"),b(ra,"sample",Ot(n))]),v),b(Xe,v,d([F("Follow consecutive decimals around the circle, starting at the red dot. "),b(He,d([O("route")]),d([F(b(Dn," → ",b(ht,qn,s(ua,w,v,b(q,4,n)))))]))]))]))}),ca=o("pre"),oa={$:3},fa=function(r){switch(r){case 0:return"Copy digits";case 1:return"Copying…";case 2:return"Copied";case 3:return"Selected";default:return"Copy failed. Try again"}},sa=function(r){return b(Kr,"tabIndex",A(r))},ba=function(n){function r(r){return b(ea,v,d([F(s(st,r?5e3*r+2:0,5e3*r+5002,n))]))}return b(ca,d([O("digits"),sa(0)]),100002<C(n)?b(ht,r,b(Gn,0,(C(n)-3)/5e3|0)):d([F(n)]))},la=er("disabled"),va=o("h2"),da=Jr,pa=function(r){switch(r.$){case 0:return"Preparing the calculator…";case 1:return"Live calculation unavailable. Showing the native CLI example.";case 2:return"Computing "+I(n=r.a)+" places…";case 3:var n;return"✓ "+I(n=r.a)+(" / "+I(n))+" decimals verified";case 4:return"Calculation canceled.";default:return r.a}},$a={$:2},ha=function(r){return{$:0,a:r}},ga=o("code"),ma=lr("htmlFor"),ka=o("form"),wa=o("input"),ya=o("label"),Aa=function(r){return{a:r,b:!0}},ja=a(function(r,n){return b(Me,r,{$:1,a:n})}),Ca=b(a(function(r,n){return s($t,u,n,r)}),d(["target","value"]),T),qa=function(r){return b(ja,"input",b(ct,Aa,b(ct,r,Ca)))},_a=function(r){return{a:r,b:!0}},Ta=a(function(r,n){return b(Me,r,{$:2,a:n})}),Ea=function(r){return b(Ta,"submit",b(ct,_a,e(r)))},Na=function(r){var u=t(function(r,n,t,e){return b(S,d([O("activity")]),d([b(S,d([L("row")]),d([b(ea,d([O("stage")]),d([F(n)])),b(ea,d([O("detail")]),d([F(t)]))])),s(We,"progress",c(d([O("progress"),b(B,"aria-labelledby","stage"),b(B,"data-stage",r)]),e),v)]))}),n=D(function(r,n,t,e,a){return l(u,r,n,I(e)+(" / "+I(a))+" "+t,d([b(B,"max",A(a)),b(B,"value",A(e))]))});switch(r.$){case 0:return l(u,"split","1/4 · Series","",v);case 1:return R(n,"split","1/4 · Series","merges",r.a,r.b);case 2:return R(n,"root","2/4 · Square root","bits",r.a,r.b);case 3:return l(u,"divide","3/4 · Dividing","",v);default:return l(u,"format","4/4 · Formatting digits","",v)}},xa=er("required"),Ba=a(function(r,n){n=b(rt,0,r.cd)+n.c.q,r=b(rt,1,r.aw);return{bG:b(Ve,r,n),cj:n/r|0}}),La=function(r){return r.c},Sa=function(r){var n,t;return 3===r.$?(t=r.b,"$ ./pi "+A(n=r.a)+"\r\n[32m"+b(q,52,t)+(50<n?"…":"")+"[0m"):pa(r)},Oa=function(r){var n=b(Ba,{aw:r.aw,cd:9},r.B),t=La(r.B);return Lt(d([{a:"output",b:Ot(Sa(r.k))},{a:"line",b:Ot(t.p)},{a:"row",b:Bt(n.cj)},{a:"column",b:Bt(n.bG)}]))},Ia=o("small"),Fa=lr("type"),Za=lr("value"),ur=V({bV:function(r){return{a:(r=>{var n,t={aw:30,am:"50",B:qt,an:"",aq:"",T:0,k:At,aI:!0};return(r=b(_t,s(ot,Tt,b(u,"reference",T),b(u,"example",T)),r)).$?$(t,{k:jt}):(n=(r=r.a).b,1000002===C(r=r.a)&&b(vt,"3.",r)?$(t,{an:n,aq:r}):$(t,{an:n,k:jt}))})(r),b:Et}},ck:function(r){return xt(kn)},cp:br,cq:function(r){var n,t=!f(r.k,At)&&!f(r.k,jt),e=5===r.k.$?"true":"false";return b(S,d([O("workspace")]),d([b(S,d([O("demo")]),d([b(ta,d([L("panel")]),d([b(S,d([L("row")]),d([b(aa,d([L("tag")]),d([F("01 / Local calculator")])),b(De,d([O("reset"),ze(!t),Ue(Ze("50"))]),d([F("Reset ↺")]))])),t?Se(r):b(ca,d([O("example")]),d([F(r.an)])),b(S,d([O("status"),b(B,"role","status"),b(B,"data-error",e),b(B,"data-request",A(r.T))]),d([F(pa(r.k))]))])),s(Ge,ia,r.aq,r.k)])),3===(t=r.k).$?(e=t.a,r=t.b,n=t.c,t=t.d,s(We,"pi-output",d([O("result")]),d([b(S,d([L("row")]),d([b(va,d([O("result-title")]),d([F(c(I(e),1===e?" decimal place":" decimal places"))])),b(De,d([O("copy"),la(1===t),Ue(oa)]),d([F(fa(t))]))])),b(da,ba,r),b(Xe,d([O("work")]),d([F(I(n)+(" terms after k = 0 · "+I(n-1))+" merges · WebAssembly + BigInt")]))]))):F("")]))}});Br={Main:{init:ur(Nt)(0)}},r.Elm?function r(n,t){for(var e in t)e in n?"init"==e?p(6):r(n[e],t[e]):n[e]=t[e]}(r.Elm,Br):r.Elm=Br})(this);</script>
 <script>// @big_o {"function":"plot::draw","id":"paths","n":"digits","work":"line segments","model":"O(min(n,50))"}
 function draw(digits) {
   const sample = digits.slice(-50)
@@ -445,26 +473,62 @@ function draw(digits) {
   return svg+'</svg>'
 }
 
-// One worker per request. Termination also releases its memory on reset.
-function task(source, done, fail, progress) {
+// Paint over the pi prompt's native cell, preserving the character below it.
+function attachCursor(term,host) {
+  const renderer=term.renderer, ctx=renderer.ctx
+  const original=renderer.renderCursor
+  const motion=matchMedia('(prefers-reduced-motion: reduce)')
+  const abort=new AbortController()
+  let start=performance.now(), active=false, lastX, lastY
+  const sync=()=>{
+    active=!motion.matches && !document.hidden && document.hasFocus() && host.contains(document.activeElement)
+    start=performance.now()
+  }
+  for(const [obj,events] of [[host,['focusin','focusout']],[window,['focus','blur']],[document,['visibilitychange']],[motion,['change']]])
+    for(const event of events) obj.addEventListener(event,sync,{signal:abort.signal})
+  sync()
+  renderer.renderCursor=function(x,y) {
+    const now=performance.now()
+    if(x!==lastX || y!==lastY) {
+      lastX=x;lastY=y;start=now
+    }
+    const u=active?Math.abs(1-((now-start)%1000)/500):1
+    const strength=u*u*(3-2*u)
+    const {width,height}=this.metrics
+    const cell=this.currentBuffer.getLine(y)?.[x]
+    ctx.save()
+    ctx.fillStyle='#193549'
+    ctx.fillRect(x*width,y*height,width,height)
+    if(cell) {
+      this.renderCellBackground(cell,x,y)
+      this.renderCellText(cell,x,y)
+    }
+    ctx.globalAlpha=strength
+    original.call(this,x,y)
+    if(cell?.codepoint) this.renderCellText({...cell,fg_r:25,fg_g:53,fg_b:73},x,y)
+    ctx.restore()
+  }
+  return ()=>{abort.abort();renderer.renderCursor=original}
+}
+
+// A new worker owns each computation. Ignore replies from terminated jobs.
+function workerTask(source) {
   let active
-  const cancel = () => { active?.terminate(); active = null }
-  function start(input) {
+  const cancel=()=>{active?.terminate();active=null}
+  function start(input,receive,fail) {
     cancel()
-    const url = URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
+    let url
     try {
-      const worker = active = new Worker(url)
-      worker.onmessage = event => {
-        if (active !== worker) return
-        if (event.data.progress) {
-          progress(event.data.progress)
-          return
-        }
-        cancel()
-        done(event.data)
+      url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
+      const worker=active=new Worker(url)
+      worker.onmessage=({data})=>{
+        if(active!==worker) return
+        if(!data?.progress) cancel()
+        receive(data)
       }
-      worker.onerror = () => {
-        if (active !== worker) return
+      worker.onerror=worker.onmessageerror=event=>{
+        event.preventDefault()
+        if(active!==worker) return
         cancel()
         fail()
       }
@@ -473,223 +537,170 @@ function task(source, done, fail, progress) {
       cancel()
       fail()
     } finally {
-      URL.revokeObjectURL(url)
+      if(url) URL.revokeObjectURL(url)
     }
   }
   return {start,cancel}
 }
 
-// A bounded, single-line argument prompt. No shell or filesystem.
-async function terminal(host,prompt,submit) {
-  await GhosttyWeb.init()
-  const term = new GhosttyWeb.Terminal({
-    cols:30,rows:6,fontSize:15,scrollback:0,
-    fontFamily:'"Berkeley Mono",monospace',
-    theme:{background:'#193549',foreground:'#fff',cursor:'#ffc600',yellow:'#ffc600',green:'#a0f6d3'}
-  })
-  host.parentElement.hidden=false
-  // open() calls focus(), which also queues a second focus. Let the page
-  // choose when to focus, including after taps on touch screens.
-  const focus=term.focus
-  term.focus=()=>{}
-  try { term.open(host) } finally { term.focus=focus }
-  host.querySelector("textarea").setAttribute("aria-label","Decimal places, then Enter")
-  // Ghostty accepts keys on either the editable host or its textarea.
-  // A background window can keep its active element after losing focus.
-  const syncCursor=()=>{
-    term.options.cursorBlink=document.hasFocus() && host.contains(document.activeElement)
-  }
-  host.addEventListener('focusin',syncCursor)
-  host.addEventListener('focusout',syncCursor)
-  window.addEventListener('focus',syncCursor)
-  window.addEventListener('blur',syncCursor)
-  syncCursor()
-  let line='',last=''
-  function render(message) {
-    last=message
-    line=''
-    term.write('\x1b[2J\x1b[H'+message+'\r\n\x1b[33m'+prompt+'\x1b[0m')
-  }
-  const fit = () => {
-    const cols = Math.max(16,Math.floor(host.clientWidth/10))
-    if(term.cols!==cols) {
-      term.resize(cols,6)
-      const pending=line
-      render(last)
-      line=pending
-      if (line) term.write(line)
-    }
-  }
-  fit()
-  new ResizeObserver(fit).observe(host)
-  term.onData(data => {
-    if (data.includes('\x1b')) return
-    for(const c of data.slice(0,80)) {
-      if (c==='\r'||c==='\n') { submit(line); return }
-      if(c==='\x7f'||c==='\b') {
-        if (line) { line=line.slice(0,-1); term.write('\b \b') }
-      } else if (c>=' ' && c<='~' && line.length<8) {
-        line+=c
-        term.write(c)
+// The adapter only lays out the transcript and positions the native block.
+// Elm supplies the entire editable ASCII line and insertion index.
+function registerTerminal(send) {
+  customElements.define('pi-terminal',class extends HTMLElement {
+    connectedCallback() {
+      try {
+        const term=this.term=new GhosttyWeb.Terminal({
+          cols:30,rows:8,fontSize:15,scrollback:0,cursorBlink:false,
+          fontFamily:'"Berkeley Mono",monospace',
+          theme:{background:'#193549',foreground:'#fff',cursor:'#ffc600',yellow:'#ffc600',green:'#a0f6d3'}
+        })
+        const focus=term.focus
+        term.focus=()=>{}
+        try { term.open(this) } finally { term.focus=focus }
+        const keyboard=this.querySelector('textarea')
+        keyboard.setAttribute('aria-label','Decimal places, then Enter')
+        this.release=attachCursor(term,this)
+        this.paste=event=>{
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          send({kind:'paste',text:event.clipboardData.getData('text/plain').slice(0,128)})
+        }
+        this.addEventListener('paste',this.paste,true)
+        this.keys=term.onData(text=>send({kind:'keys',text:text.slice(0,128)}))
+        const fit=()=>{
+          const cols=Math.min(400,Math.max(16,Math.floor(this.clientWidth/term.renderer.getMetrics().width)))
+          if(cols!==term.cols) term.resize(cols,8)
+          send({kind:'columns',columns:cols})
+          this.paint()
+        }
+        fit()
+        this.size=new ResizeObserver(fit)
+        this.size.observe(this)
+        if(!location.hash && document.activeElement===document.body &&
+          matchMedia('(min-width:801px) and (pointer:fine), (min-width:801px) and (pointer:none)').matches)
+          keyboard.focus({preventScroll:true})
+      } catch {
+        send({kind:'terminalError'})
       }
     }
+    set screen(frame) {
+      const {output,line,row,column}=frame
+      if(typeof output!=='string' || typeof line!=='string' || !Number.isInteger(row) || !Number.isInteger(column)
+        || row<0 || row>3 || column<0 || column>=400 || line.length>32) throw Error('Invalid terminal frame')
+      const old=this.frame
+      this.frame=frame
+      if(this.term && (old?.line!==line || old.column!==column || old.row!==row || old.output!==output)) this.paint()
+    }
+    paint() {
+      const {output,line,row,column}=this.frame
+      const prompt='places > '
+      const cols=this.term.cols
+      const rows=output.replace(/\x1b\[[0-9;]*m/g,'').split('\r\n')
+        .reduce((count,row)=>count+Math.max(1,Math.ceil(row.length/cols)),0)
+      const position='\x1b['+(rows+1+row)+';'+(column+1)+'H'
+      this.term.write('\x1b[2J\x1b[H'+output+'\r\n\x1b[33m'+prompt+'\x1b[0m'+line+position)
+    }
+    disconnectedCallback() {
+      this.removeEventListener('paste',this.paste,true)
+      this.size?.disconnect()
+      this.keys?.dispose()
+      this.release?.()
+      this.term?.dispose()
+      this.term=null
+    }
   })
-  return {render,focus:()=>host.querySelector("textarea").focus({preventScroll:true})}
 }
 
-const q = selector => document.querySelector(selector)
-const reference = q('#reference').textContent
-const count = q('#count')
-const bar = q('#progress')
-const output = q('#digits')
-// Measure one block at the current width so offscreen blocks reserve their
-// scroll space without laying out a million glyphs on the main thread.
-const measure = new ResizeObserver(([entry])=>{
-  if(entry.contentRect.height) output.style.setProperty('--block-height',entry.contentRect.height+'px')
-})
-const label = n => n.toLocaleString('en-US')
-let tty,job,kernel,request
-function status(message,error=false) {
-  q('#status').textContent=message
-  q('#status').dataset.error=error
-}
-function busy(running) {
-  q('#run').hidden=running
-  q('#stop').hidden=!running
-  bar.hidden=q('#activity').hidden=!running || request<100000
-  if(running) progress({stage:'split'})
-}
-const stages = {
-  split:'1/4 · Series', root:'2/4 · Square root',
-  divide:'3/4 · Dividing', format:'4/4 · Formatting digits'
-}
-function progress({stage,current,total}) {
-  if(bar.hidden) return
-  if(bar.dataset.stage!==stage) {
-    bar.dataset.stage=stage
-    q('#stage').textContent=stages[stage]
-  }
-  if(total) {
-    bar.max=total
-    bar.value=current
-    const unit=stage==='split'?'merges':'bits'
-    q('#detail').textContent=label(current)+' / '+label(total)+' '+unit
-  } else {
-    bar.removeAttribute('value')
-    q('#detail').textContent=''
-  }
-}
-function fallback() {
-  busy(false)
-  for (const id of ['#controls','#reset','#result']) q(id).hidden=true
-  q('#example').hidden=false
-  status('Live calculation unavailable. Showing the native CLI example.',true)
-}
-function failed() {
-  // A worker belongs to just one request. A failure here doesn't mean
-  // the browser can't run WebAssembly or accept a smaller calculation.
-  busy(false)
-  status('Calculation failed for '+label(request)+' places. Try a smaller count.',true)
-  tty?.render('Calculation failed')
-}
-function cancel() {
-  job.cancel()
-  busy(false)
-  status('Calculation canceled.')
-  tty?.render('Canceled')
-}
-function run(value) {
-  if(!/^\d{1,7}$/.test(value) || +value<1 || +value>Number(count.max)) {
-    status('Enter a whole number from 1 to 1,000,000.',true)
-    tty?.render('Use 1 to 1000000')
-    return
-  }
-  request=Number(value)
-  count.value=request
-  busy(true)
-  q('#result').hidden=true
-  q('#copy').textContent='Copy digits'
-  measure.disconnect()
-  output.replaceChildren()
-  document.querySelectorAll('[data-n]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===request))
-  status('Computing '+label(request)+' places…')
-  tty?.render('Computing…')
-  job.start({module:kernel,n:request})
-}
-// @big_o {"function":"app::renderDigits","id":"digit-blocks","n":"places","work":"text blocks","model":"O(n)"}
-function renderDigits(digits) {
-  if(digits.length<=100002) {
-    output.textContent=digits
-    return
-  }
-  // Keep the leading "3." with the first 5,000 places. Adjacent inline
-  // blocks preserve an uninterrupted string when selecting or copying.
-  const fragment=document.createDocumentFragment()
-  for(let i=2;i<digits.length;i+=5000) {
-    const block=document.createElement('span')
-    block.textContent=digits.slice(i===2 ? 0 : i,i+5000)
-    fragment.append(block)
-  }
-  output.append(fragment)
-  measure.observe(output.firstElementChild)
-}
-// @big_o {"function":"app::show","id":"verify","n":"places","work":"decimal comparisons","model":"O(n)"}
-function show({digits,terms,merges}) {
-  busy(false)
-  const n=request, places=label(n)
-  if(digits!==reference.slice(0,n+2)) {
-    status('Reference mismatch. The calculation failed verification.',true)
-    tty?.render('Reference mismatch')
-    return
-  }
-  q('#example').hidden=true
-  tty?.render('$ ./pi '+n+'\r\n\x1b[32m'+digits.slice(0,52)+(n>50?'…':'')+'\x1b[0m')
-  q('#result-title').textContent=places+(n===1?' decimal place':' decimal places')
-  renderDigits(digits)
-  q('#work').textContent=label(terms)+' terms after k = 0 · '+label(merges)+' merges · WebAssembly + BigInt'
-  q('#result').hidden=false
-  output.scrollTop=0
-  const sample=digits.slice(Math.max(2,digits.length-50))
-  q('#drawing').innerHTML=draw(sample)
-  q('#route').textContent=sample.slice(0,4).split('').join(' → ')
-  q('#range').textContent='Places '+label(n-sample.length+1)+' – '+places
-  status('✓ '+places+' / '+places+' decimals verified')
-}
-async function init() {
-  const bytes=Uint8Array.from(atob(q('#kernel').textContent),c=>c.charCodeAt(0))
-  kernel=await WebAssembly.compile(bytes)
-  job=task(q('#worker').textContent,show,failed,progress)
-  q("#controls").hidden=false
-  try {
-    tty=await terminal(q('#tty'),'places > ',run)
-  } catch (error) {
-    console.error(error)
-    q('#console').hidden=true
-  }
-  q('#controls').hidden=q('#reset').hidden=false
-  q('form').onsubmit=e=>{e.preventDefault();run(count.value)}
-  q('#stop').onclick=cancel
-  q('#reset').onclick=()=>run('50')
-  document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>run(b.dataset.n))
-  q('#copy').onclick=async e=>{
-    const button=e.currentTarget
-    try {
-      await navigator.clipboard.writeText(q('#digits').textContent)
-      button.textContent='Copied'
-    } catch {
-      const range=document.createRange()
-      range.selectNodeContents(q('#digits'))
-      getSelection().removeAllRanges()
-      getSelection().addRange(range)
-      button.textContent='Selected'
+// Only browser capabilities cross this boundary. The Elm model owns the
+// request ID, current result, controls, diagnostics and terminal input.
+function connect(app) {
+  const send=event=>app.ports.response.send(event)
+  const reply=(id,type,body={})=>send({...body,kind:'reply',id,type})
+  let kernel
+  const task=workerTask(document.getElementById('worker').textContent)
+  const act=message=>{
+    const {action,id,n,digits}=message
+    if(action==='cancel') return task.cancel()
+    if(!Number.isSafeInteger(id) || id<1) throw Error('Invalid Elm request ID')
+    if(action==='copy' && typeof digits==='string' && digits.length<=1000002) {
+      copy(digits).then(result=>reply(id,result))
+    } else if(action==='compute' && Number.isInteger(n) && n>0 && n<=1000000 && kernel) {
+      task.start({module:kernel,n},data=>reply(id,data?.progress?'progress':'result',data),
+        ()=>reply(id,'error'))
+    } else {
+      reply(id,'error')
     }
   }
-  run('50')
-  if(tty && !location.hash && document.activeElement===document.body &&
-    matchMedia('(min-width: 801px) and (pointer: fine), (min-width: 801px) and (pointer: none)').matches) {
-    tty.focus()
+  app.ports.request.subscribe(act)
+  window.addEventListener('pagehide',event=>{
+    if(!event.persisted) {
+      task.cancel()
+      app.ports.request.unsubscribe(act)
+      document.getElementById('tty')?.remove()
+    }
+  })
+  async function prepare() {
+    try {
+      const bytes=Uint8Array.from(atob(document.getElementById('kernel').textContent),c=>c.charCodeAt(0))
+      kernel=await WebAssembly.compile(bytes)
+    } catch {
+      send({kind:'unsupported'})
+      return
+    }
+    try {
+      await GhosttyWeb.init()
+      registerTerminal(send)
+    } catch {
+      send({kind:'terminalError'})
+    }
+    send({kind:'ready'})
+  }
+  prepare()
+}
+
+async function copy(digits) {
+  try {
+    await navigator.clipboard.writeText(digits)
+    return 'copied'
+  } catch {
+    const output=document.getElementById('digits')
+    if(!output || output.textContent!==digits) return 'copyError'
+    try {
+      const range=document.createRange()
+      range.selectNodeContents(output)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+      return 'selected'
+    } catch {
+      return 'copyError'
+    }
   }
 }
-init().catch(fallback)
+
+customElements.define('pi-path',class extends HTMLElement {
+  set sample(digits) {
+    if(/^[0-9]{1,50}$/.test(digits)) this.innerHTML=draw(digits)
+  }
+})
+
+// Reserve only as much space as a rendered block of 5,000 digits needs.
+// The browser can skip laying out the other blocks until they are visible.
+customElements.define('pi-output',class extends HTMLElement {
+  connectedCallback() {
+    const first=this.querySelector('#digits span')
+    if(!first) return
+    this.measure=new ResizeObserver(([entry])=>{
+      if(entry.contentRect.height) this.style.setProperty('--block-height',entry.contentRect.height+'px')
+    })
+    this.measure.observe(first)
+  }
+  disconnectedCallback() { this.measure?.disconnect() }
+})
+
+connect(Elm.Main.init({
+  node:document.getElementById('mount'),
+  flags:{reference:document.getElementById('reference').textContent,
+    example:document.getElementById('example').textContent}
+}))
 </script>
 </body></html>

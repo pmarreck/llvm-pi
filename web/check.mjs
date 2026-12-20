@@ -1,3 +1,4 @@
+import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
 import {join} from 'node:path'
@@ -7,7 +8,15 @@ const reference = read('pi_reference.txt').trim()
 assert.equal(reference.length,100002)
 assert.ok(existsSync(join(site,'README.html')), 'missing interactive README')
 const page = read(join(site,'README.html'))
-assert.match(page.match(/<div class="presets">.*<\/div>/)[0],/data-n="1000000">1,000,000</)
+// The optimized Elm app creates the presets. Browser checks exercise the
+// actual million button, including its visible label and form submission.
+const elm = page.match(/<script id="elm">([^]*?)<\/script>/)[1]
+assert.ok(!elm.includes('Compiled in DEV mode'))
+const context={}
+runInNewContext(elm,context)
+assert.deepEqual(Object.keys(context.Elm),['Main'])
+assert.equal(typeof context.Elm.Main.init,'function')
+assert.ok(elm.includes('data-n') && /1000000|1e6/.test(elm))
 const million = page.match(/id="reference">([0-9.]+)</)[1]
 assert.equal(million.length,1000002)
 assert.ok(million.startsWith(reference))

@@ -59,7 +59,7 @@
             test "$(wc -c < "$out")" -eq 1000002
             head -c 100002 "$out" | cmp - ${./pi_reference.txt}
           '';
-          site = import ./web/site.nix { inherit pkgs; inherit (self.packages.${system}) kernel reference; };
+          site = import ./web/site.nix { inherit pkgs; inherit (self.packages.${system}) kernel reference frontend; };
           testTools = import ./tests/tools.nix { inherit pkgs; products = self.packages.${system}; };
         } // builtins.listToAttrs (map (args: {
           name = "pi${args.opt}" + pkgs.lib.optionalString args.pgo "-pgo"

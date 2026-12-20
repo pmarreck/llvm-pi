@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{--ink:#102f43;--paper:#faf9f3;--red:#bf4122;--mint:#a0f6d3;--line:#b3c7c5;--mono:"Berkeley Mono",ui-monospace,monospace}
-body{background:var(--paper);color:var(--ink);margin:auto;padding:0 5vw;max-width:1300px;font:17px/1.55 system-ui,sans-serif}
+body{background:var(--paper);color:var(--ink);margin:auto;padding:0 5vw;max-width:2500px;font:17px/1.55 system-ui,sans-serif}
 a{color:inherit;text-underline-offset:4px}
 a:hover{color:var(--red)}
 header,footer,.row,nav,.brand,.presets{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -24,7 +24,8 @@ p{margin:10px 0}
 .tag{font-size:12px;letter-spacing:.07em;text-transform:uppercase}
 .panel .tag,.hint{color:#c1d9e8}
 button,input{border:1px solid #7893a3;border-radius:6px;min-height:40px;padding:7px 12px;font-size:15px;background:transparent;color:inherit}
-button,summary{cursor:pointer}
+a,button:enabled,summary,summary::marker{cursor:pointer}
+button:disabled{opacity:.65;cursor:default}
 button:hover,button[aria-pressed=true]{background:#ffffff18;border-color:currentColor}
 button[aria-pressed=true]{color:var(--mint)}
 :focus-visible{outline:3px solid #e78319;outline-offset:3px}
@@ -62,7 +63,31 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65}
 .reading pre{background:#eaf0eb;border-radius:8px;padding:16px}
 table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
 th,td{border-bottom:1px solid var(--line);padding:9px 5px;text-align:left}
-summary{font-weight:600}
+summary{font-weight:600;padding:12px 10px;border-radius:8px}
+summary:hover,summary:focus-visible,details[open] summary{background:#dcece5;text-decoration:underline;text-underline-offset:4px}
+details[open] summary{box-shadow:inset 4px 0 var(--mint)}
+pi-terminal,pi-path,pi-output{display:block}
+pi-terminal{min-width:0}
+pi-terminal:focus-within{outline:2px solid var(--mint)!important;outline-offset:3px}
+.intro{max-width:72ch}
+#controls small{display:block;margin-top:10px}
+#result{margin-top:22px;overflow:hidden}
+#result h2{min-width:0}
+#copy{flex-shrink:0}
+#work{line-height:1.55;color:#345768}
+@media(min-width:1500px){
+ #workspace{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px}
+ #workspace:has(pi-output) #demo{grid-column:1}
+ #workspace:not(:has(pi-output)) #demo{grid-column:1/-1}
+ #demo{min-width:0}
+ #result{margin:0;background:white}
+ #digits{max-height:26em}
+ .reading{display:grid;grid-template-columns:1fr 1fr;gap:0 4vw;max-width:none;margin-top:20px}
+ .reading section,.reading details{min-width:0;max-width:76ch;margin:20px auto;width:100%}
+ #drawing svg{max-width:460px;width:100%}
+ #result .row{flex-wrap:wrap}
+}
+
 @media(max-width:800px){
  #demo{grid-template-columns:1fr}
  header{font-size:13px;padding:15px 0}nav{gap:14px}
