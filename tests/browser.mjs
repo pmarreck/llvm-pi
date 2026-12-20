@@ -353,7 +353,11 @@ async function verifyCursor({dom,js,frames,key,type,finished,width,viewport}) {
     data.setData('text/plain',${JSON.stringify(text)})
     q('#tty textarea').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}))
   })()`)
-  await paste('./pi             173')
+  // A pasted line break must neither execute the prefix nor submit the count.
+  const request=await js('q("#status").dataset.request')
+  await paste('./pi             1\r\n73\n')
+  await frames()
+  assert.equal(await js('q("#status").dataset.request'),request)
   await key('ArrowLeft')
   await pixel(0,19,full)
   if(width===320) {

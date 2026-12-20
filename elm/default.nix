@@ -7,6 +7,7 @@
 { pkgs ? import <nixpkgs> { } }:
 let
   elm = pkgs.elmPackages.elm;
+  editor = import ./nix/line-editor.nix { inherit pkgs; };
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "llvm-pi-elm";
@@ -15,6 +16,7 @@ pkgs.stdenvNoCC.mkDerivation {
     root = ./.;
     fileset = pkgs.lib.fileset.unions [ ./elm.json ./src ];
   };
+  inherit (editor) postPatch;
   nativeBuildInputs = [ elm pkgs.uglify-js ];
   buildPhase = import ./nix/elm-home.nix {
     inherit pkgs elm;
@@ -28,5 +30,6 @@ pkgs.stdenvNoCC.mkDerivation {
   installPhase = ''
     mkdir -p $out
     cp elm.min.js $out/
+    cp ${editor.license} $out/LineEditor-LICENSE
   '';
 }

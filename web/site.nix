@@ -10,7 +10,7 @@ in pkgs.runCommand "llvm-pi-pages" {
 } ''
   export HOME="$TMPDIR"
   tar xzf ${ghostty}
-  ln -s ${../elm/LineEditor-LICENSE} LineEditor-LICENSE
+  ln -s ${frontend}/LineEditor-LICENSE LineEditor-LICENSE
   ln -s ${../README.md} README.md
   ln -s ${reference} pi_reference.txt
   ln -s ${./.} web

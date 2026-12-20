@@ -5,6 +5,7 @@
 let
   inherit (pkgs) elmPackages;
   elm = elmPackages.elm;
+  editor = import ./nix/line-editor.nix { inherit pkgs; };
 in
 pkgs.stdenvNoCC.mkDerivation {
   name = "llvm-pi-elm-checks";
@@ -12,6 +13,7 @@ pkgs.stdenvNoCC.mkDerivation {
     root = ./.;
     fileset = pkgs.lib.fileset.unions [ ./elm.json ./src ./tests ./review/elm.json ./review/src ];
   };
+  inherit (editor) postPatch;
   nativeBuildInputs = [ elm elmPackages.elm-format elmPackages.elm-test-rs elmPackages.elm-review pkgs.nodejs ];
   buildPhase = import ./nix/elm-home.nix {
     inherit pkgs elm;
