@@ -5,7 +5,8 @@ import path from 'node:path'
 import os from 'node:os'
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
-const [source,shots] = process.argv.slice(2)
+const [source,rendererCheck,shots] = process.argv.slice(2)
+const {verifyRenderer} = await import(pathToFileURL(rendererCheck))
 const url = source.startsWith('https://') ? source : pathToFileURL(path.resolve(source,'README.html')).href
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'pi-test-'))
 const expected = fs.readFileSync('pi_reference.txt','utf8')
@@ -117,6 +118,10 @@ try {
     await navigate(url+'?layout='+width)
     await finished(50)
     await noOverflow()
+    assert.equal(await js(`(()=>{
+      const credit=q('footer a[href="https://usgraphics.com/products/berkeley-mono"]')
+      return credit?.textContent==='Berkeley Mono' && credit.getBoundingClientRect().width>0
+    })()`),true)
     assert.equal(await js('!!q("#tty canvas") && !!q("#console")'),true)
     assert.equal(await js('q("#tty").contains(document.activeElement)'),width>=800)
     assert.equal(await js('scrollY'),0)
@@ -253,6 +258,14 @@ try {
   await dom('Page.reload')
   await reload
   await wait('location.hash==="#native-benchmark" && !!q("#digits") && !q("#tty").contains(document.activeElement)')
+  // Check the pinned adapter with the page's Ghostty runtime. These checks
+  // include a blank-glyph negative control and reopening a fresh terminal.
+  for(const deviceScaleFactor of [1,1.25,2]) {
+    await dom('Emulation.setDeviceMetricsOverride',{width:1360,height:860,deviceScaleFactor,mobile:false})
+    await frames()
+    assert.equal(await js('devicePixelRatio'),deviceScaleFactor)
+    await verifyRenderer(js)
+  }
   await viewport(320,844)
   await dom('Emulation.setTouchEmulationEnabled',{enabled:true})
   await dom('Page.addScriptToEvaluateOnNewDocument',{source:'window.WebAssembly=undefined'})

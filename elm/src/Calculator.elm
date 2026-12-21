@@ -1,4 +1,4 @@
-module Calculator exposing (CopyState(..), Effect(..), Model, Msg(..), Phase(..), State(..), init, update)
+module Calculator exposing (CopyState(..), Effect(..), Model, Msg(..), Phase(..), State(..), init, prompt, update)
 
 import Json.Decode as D exposing (Decoder)
 import LineEditor
@@ -36,7 +36,6 @@ type alias Model =
     , serial : Int
     , state : State
     , editor : LineEditor.Editor
-    , columns : Int
     , terminal : Bool
     }
 
@@ -69,7 +68,6 @@ type Event
     | NoTerminal
     | Keys String
     | Paste String
-    | Columns Int
     | Reply Int D.Value
 
 
@@ -78,7 +76,7 @@ init flags =
     let
         initial : Model
         initial =
-            { draft = "50", reference = "", example = "", serial = 0, state = Loading, editor = blank, columns = 30, terminal = True }
+            { draft = "50", reference = "", example = "", serial = 0, state = Loading, editor = blank, terminal = True }
     in
     case D.decodeValue (D.map2 Tuple.pair (D.field "reference" D.string) (D.field "example" D.string)) flags of
         Ok ( reference, example ) ->
@@ -109,9 +107,6 @@ eventDecoder =
 
                     "paste" ->
                         D.map Paste (D.field "text" D.string)
-
-                    "columns" ->
-                        D.map Columns (D.field "columns" D.int)
 
                     "keys" ->
                         D.map Keys (D.field "text" D.string)
@@ -210,6 +205,11 @@ start raw model =
             fail model "Enter a whole number from 1 to 1,000,000."
 
 
+prompt : String
+prompt =
+    "places > "
+
+
 blank : LineEditor.Editor
 blank =
     LineEditor.init { limit = 32, historyLimit = 20 }
@@ -270,9 +270,6 @@ receive event model =
 
         Paste raw ->
             ( { model | editor = LineEditor.paste (String.left 128 raw) model.editor }, None )
-
-        Columns columns ->
-            ( { model | columns = clamp 16 400 columns }, None )
 
         Keys raw ->
             handleKeys (String.left 80 raw) model

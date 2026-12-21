@@ -1,5 +1,6 @@
 { pkgs, kernel, reference, frontend }:
 let
+  shared = import ./ghostty.nix { inherit pkgs; };
   ghostty = pkgs.fetchurl {
     url = "https://registry.npmjs.org/ghostty-web/-/ghostty-web-0.4.0.tgz";
     hash = "sha256-kL9HO2x/Q6teUu6Y2CleBPscawe5KOl5VInfHoy4gC4=";
@@ -10,6 +11,7 @@ in pkgs.runCommand "llvm-pi-pages" {
 } ''
   export HOME="$TMPDIR"
   tar xzf ${ghostty}
+  ln -s ${shared.renderer} ghostty.mjs
   ln -s ${frontend}/LineEditor-LICENSE LineEditor-LICENSE
   ln -s ${../README.md} README.md
   ln -s ${reference} pi_reference.txt

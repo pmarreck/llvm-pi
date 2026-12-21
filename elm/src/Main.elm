@@ -84,24 +84,22 @@ status state =
             reason
 
 
-transcript : State -> String
+transcript : State -> List String
 transcript state =
     case state of
         Verified n digits _ _ ->
-            "$ ./pi "
-                ++ String.fromInt n
-                ++ "\u{000D}\n\u{001B}[32m"
-                ++ String.left 52 digits
+            [ "$ ./pi " ++ String.fromInt n
+            , String.left 52 digits
                 ++ (if n > 50 then
                         "…"
 
                     else
                         ""
                    )
-                ++ "\u{001B}[0m"
+            ]
 
         _ ->
-            status state
+            [ status state ]
 
 
 progress : Phase -> Html Msg
@@ -144,12 +142,13 @@ screen model =
         line : { text : String, cursor : Int }
         line =
             LineEditor.snapshot model.editor
-
-        position : { row : Int, column : Int }
-        position =
-            LineEditor.position { columns = model.columns, prefix = 9 } model.editor
     in
-    E.object [ ( "output", E.string (transcript model.state) ), ( "line", E.string line.text ), ( "row", E.int position.row ), ( "column", E.int position.column ) ]
+    E.object
+        [ ( "output", E.list E.string (transcript model.state) )
+        , ( "prefix", E.string Calculator.prompt )
+        , ( "text", E.string line.text )
+        , ( "cursor", E.int line.cursor )
+        ]
 
 
 viewControls : Model -> Html Msg

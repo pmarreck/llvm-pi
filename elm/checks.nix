@@ -5,7 +5,7 @@
 let
   inherit (pkgs) elmPackages;
   elm = elmPackages.elm;
-  editor = import ./nix/line-editor.nix { inherit pkgs; };
+  editor = import ../web/ghostty.nix { inherit pkgs; };
 in
 pkgs.stdenvNoCC.mkDerivation {
   name = "llvm-pi-elm-checks";

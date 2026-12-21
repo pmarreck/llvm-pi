@@ -7,7 +7,7 @@
 { pkgs ? import <nixpkgs> { } }:
 let
   elm = pkgs.elmPackages.elm;
-  editor = import ./nix/line-editor.nix { inherit pkgs; };
+  editor = import ../web/ghostty.nix { inherit pkgs; };
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "llvm-pi-elm";

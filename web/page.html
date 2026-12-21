@@ -47,17 +47,17 @@
 <details><summary>Browser arithmetic and licenses</summary>
 <p>A disposable worker runs the LLVM split in WebAssembly. JavaScript BigInt handles the large products, square root and division. The browser skips the native GMP factor cancellation. The worker receives only the count and compiled code. The page checks every returned digit against a bundled reference generated with MPFR. Nothing is saved or sent.</p>
 <p>llvm-pi is MIT licensed. Elm manages the calculator. The terminal uses ghostty-web 0.4.0 with the Ghostty VT parser.</p>
-<h3>Elm line editor</h3><pre>@@EDITORLICENSE@@</pre>
+<h3>Elm line editor and Ghostty renderer</h3><pre>@@EDITORLICENSE@@</pre>
 <h3>Ghostty Web</h3><pre>@@LICENSE@@</pre></details>
 </div></main>
-<footer>llvm-pi <a href="#top">Back to top ↑</a></footer>
+<footer>llvm-pi <span><a href="https://usgraphics.com/products/berkeley-mono">Berkeley Mono</a> by U.S. Graphics Company</span> <a href="#top">Back to top ↑</a></footer>
 <script type="application/octet-stream" id="kernel">@@WASM@@</script>
 <script type="text/plain" id="reference">@@REFERENCE@@</script>
 <script type="text/plain" id="worker">@@WORKER@@</script>
 <script>@@GHOSTTY@@</script>
 <script id="elm">@@ELM@@</script>
 <script>@@PLOTTER@@
-@@CURSOR@@
+@@RENDERER@@
 @@RUNTIME@@
 @@APP@@</script>
 </body></html>

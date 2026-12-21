@@ -71,6 +71,19 @@ tests =
         , test "home, end, delete and backspace stop at the boundaries" <|
             \_ ->
                 Expect.equal [ "18" ] (Tuple.second (LineEditor.feed "4182\u{001B}[H\u{0008}\u{001B}[3~\u{001B}[F\u{001B}[3~\u{007F}\u{000D}" sample.editor))
+        , test "the million count wraps exactly after the prompt and moves back on resize" <|
+            \_ ->
+                let
+                    editor : LineEditor.Editor
+                    editor =
+                        LineEditor.paste "1000000" sample.editor
+
+                    position : Int -> { row : Int, column : Int }
+                    position columns =
+                        LineEditor.position { columns = columns, prefix = String.length Calculator.prompt } editor
+                in
+                Expect.equal ( { row = 1, column = 0 }, { row = 0, column = 16 } )
+                    ( position 16, position 17 )
         , test "down restores the draft after history" <|
             \_ ->
                 let

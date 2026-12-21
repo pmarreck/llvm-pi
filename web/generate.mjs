@@ -32,7 +32,7 @@ onmessage=({data})=>{
   const report = progress => postMessage({progress})
   postMessage(compute(data.module,data.n,data.n>=100000 ? report : undefined))
 }`,
-  ELM:read(frontend+'/elm.min.js'), CURSOR:read('web/cursor.js'),
+  ELM:read(frontend+'/elm.min.js'), RENDERER:read('ghostty.mjs').replace(/^export /gm,''),
   RUNTIME:read('web/runtime.js'), APP:read('web/app.js')
 }
 const used = new Set()

@@ -7,6 +7,9 @@ a:hover{color:var(--red)}
 header,footer,.row,nav,.brand,.presets{display:flex;align-items:center;justify-content:space-between;gap:12px}
 header,footer{padding:20px 0;border-bottom:1px solid var(--line);font:14px var(--mono)}
 footer{border-top:1px solid var(--line);border-bottom:0}
+footer{flex-wrap:wrap}
+footer span{max-width:100%}
+svg text,kbd,samp{font-family:var(--mono)}
 header a{text-decoration:none}
 nav{gap:25px}
 .brand{font-size:20px;font-weight:700;letter-spacing:-1px}

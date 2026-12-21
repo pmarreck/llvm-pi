@@ -93,4 +93,4 @@ for file in README.html icon.png card.png; do
 done
 node web/check.mjs "$tools/site" "$tools/reference" || exit 1
 bash big_o "$tools/kernel" || exit 1
-node tests/browser.mjs "$tools/site" || exit 1
+node tests/browser.mjs "$tools/site" "$tools/renderer-check.mjs" || exit 1
